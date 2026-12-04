@@ -11,11 +11,11 @@ from pathlib import Path
 logger = logging.getLogger("setup_env")
 
 SUPPORTED_HF_MODELS = {
-    "1bitLLM/bitnet_b1_58-large": {
-        "model_name": "bitnet_b1_58-large",
+    "1bitLLM/nana_b1_58-large": {
+        "model_name": "nana_b1_58-large",
     },
-    "1bitLLM/bitnet_b1_58-3B": {
-        "model_name": "bitnet_b1_58-3B",
+    "1bitLLM/nana_b1_58-3B": {
+        "model_name": "nana_b1_58-3B",
     },
     "HF1BitLLM/Llama3-8B-1.58-100B-tokens": {
         "model_name": "Llama3-8B-1.58-100B-tokens",
@@ -41,8 +41,8 @@ SUPPORTED_HF_MODELS = {
     "tiiuae/Falcon3-1B-Instruct-1.58bit": {
         "model_name": "Falcon3-1B-Instruct-1.58bit",
     },
-    "microsoft/BitNet-b1.58-2B-4T": {
-        "model_name": "BitNet-b1.58-2B-4T",
+    "microsoft/nana-b1.58-2B-4T": {
+        "model_name": "nana-b1.58-2B-4T",
     },
     "tiiuae/Falcon-E-3B-Instruct": {
         "model_name": "Falcon-E-3B-Instruct",
@@ -56,11 +56,11 @@ SUPPORTED_HF_MODELS = {
     "tiiuae/Falcon-E-1B-Base": {
         "model_name": "Falcon-E-1B-Base",
     },
-    "microsoft/bitnet-embedding-0.6b": {
-        "model_name": "bitnet-embedding-0.6b",
+    "microsoft/nana-embedding-0.6b": {
+        "model_name": "nana-embedding-0.6b",
     },
-    "microsoft/bitnet-embedding-270m": {
-        "model_name": "bitnet-embedding-270m",
+    "microsoft/nana-embedding-270m": {
+        "model_name": "nana-embedding-270m",
     },
 }
 
@@ -70,8 +70,8 @@ SUPPORTED_QUANT_TYPES = {
 }
 
 COMPILER_EXTRA_ARGS = {
-    "arm64": ["-DBITNET_ARM_TL1=OFF"],
-    "x86_64": ["-DBITNET_X86_TL2=OFF"]
+    "arm64": ["-Dnana_ARM_TL1=OFF"],
+    "x86_64": ["-Dnana_X86_TL2=OFF"]
 }
 
 OS_EXTRA_ARGS = {
@@ -133,10 +133,10 @@ def prepare_model():
     if not os.path.exists(gguf_path) or os.path.getsize(gguf_path) == 0:
         logging.info(f"Converting HF model to GGUF format...")
         if quant_type.startswith("tl"):
-            run_command([sys.executable, "utils/convert-hf-to-gguf-bitnet.py", model_dir, "--outtype", quant_type, "--quant-embd"], log_step="convert_to_tl")
+            run_command([sys.executable, "utils/convert-hf-to-gguf-nana.py", model_dir, "--outtype", quant_type, "--quant-embd"], log_step="convert_to_tl")
         else: # i2s
             # convert to f32
-            run_command([sys.executable, "utils/convert-hf-to-gguf-bitnet.py", model_dir, "--outtype", "f32"], log_step="convert_to_f32_gguf")
+            run_command([sys.executable, "utils/convert-hf-to-gguf-nana.py", model_dir, "--outtype", "f32"], log_step="convert_to_f32_gguf")
             f32_model = os.path.join(model_dir, "ggml-model-f32.gguf")
             i2s_model = os.path.join(model_dir, "ggml-model-i2_s.gguf")
             # quantize to i2s
@@ -171,37 +171,37 @@ def gen_code():
                 logging.error(f"Pretuned kernels not found for model {args.hf_repo}")
                 sys.exit(1)
             if args.quant_type == "tl1":
-                shutil.copyfile(os.path.join(pretuned_kernels, "bitnet-lut-kernels-tl1.h"), "include/bitnet-lut-kernels.h")
+                shutil.copyfile(os.path.join(pretuned_kernels, "nana-lut-kernels-tl1.h"), "include/nana-lut-kernels.h")
                 shutil.copyfile(os.path.join(pretuned_kernels, "kernel_config_tl1.ini"), "include/kernel_config.ini")
             elif args.quant_type == "tl2":
-                shutil.copyfile(os.path.join(pretuned_kernels, "bitnet-lut-kernels-tl2.h"), "include/bitnet-lut-kernels.h")
+                shutil.copyfile(os.path.join(pretuned_kernels, "nana-lut-kernels-tl2.h"), "include/nana-lut-kernels.h")
                 shutil.copyfile(os.path.join(pretuned_kernels, "kernel_config_tl2.ini"), "include/kernel_config.ini")
-        if get_model_name() == "bitnet_b1_58-large":
-            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "bitnet_b1_58-large", "--BM", "256,128,256", "--BK", "128,64,128", "--bm", "32,64,32"], log_step="codegen")
+        if get_model_name() == "nana_b1_58-large":
+            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "nana_b1_58-large", "--BM", "256,128,256", "--BK", "128,64,128", "--bm", "32,64,32"], log_step="codegen")
         elif get_model_name() in llama3_f3_models:
             run_command([sys.executable, "utils/codegen_tl1.py", "--model", "Llama3-8B-1.58-100B-tokens", "--BM", "256,128,256,128", "--BK", "128,64,128,64", "--bm", "32,64,32,64"], log_step="codegen")
-        elif get_model_name() == "bitnet_b1_58-3B":
-            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "bitnet_b1_58-3B", "--BM", "160,320,320", "--BK", "64,128,64", "--bm", "32,64,32"], log_step="codegen")
-        elif get_model_name() == "BitNet-b1.58-2B-4T":
-            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "bitnet_b1_58-3B", "--BM", "160,320,320", "--BK", "64,128,64", "--bm", "32,64,32"], log_step="codegen")
+        elif get_model_name() == "nana_b1_58-3B":
+            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "nana_b1_58-3B", "--BM", "160,320,320", "--BK", "64,128,64", "--bm", "32,64,32"], log_step="codegen")
+        elif get_model_name() == "nana-b1.58-2B-4T":
+            run_command([sys.executable, "utils/codegen_tl1.py", "--model", "nana_b1_58-3B", "--BM", "160,320,320", "--BK", "64,128,64", "--bm", "32,64,32"], log_step="codegen")
         else:
             raise NotImplementedError()
     else:
         if args.use_pretuned:
-            # cp preset_kernels/model_name/bitnet-lut-kernels_tl1.h to include/bitnet-lut-kernels.h
+            # cp preset_kernels/model_name/nana-lut-kernels_tl1.h to include/nana-lut-kernels.h
             pretuned_kernels = os.path.join("preset_kernels", get_model_name())
             if not os.path.exists(pretuned_kernels):
                 logging.error(f"Pretuned kernels not found for model {args.hf_repo}")
                 sys.exit(1)
-            shutil.copyfile(os.path.join(pretuned_kernels, "bitnet-lut-kernels-tl2.h"), "include/bitnet-lut-kernels.h")
-        if get_model_name() == "bitnet_b1_58-large":
-            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "bitnet_b1_58-large", "--BM", "256,128,256", "--BK", "96,192,96", "--bm", "32,32,32"], log_step="codegen")
+            shutil.copyfile(os.path.join(pretuned_kernels, "nana-lut-kernels-tl2.h"), "include/nana-lut-kernels.h")
+        if get_model_name() == "nana_b1_58-large":
+            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "nana_b1_58-large", "--BM", "256,128,256", "--BK", "96,192,96", "--bm", "32,32,32"], log_step="codegen")
         elif get_model_name() in llama3_f3_models:
             run_command([sys.executable, "utils/codegen_tl2.py", "--model", "Llama3-8B-1.58-100B-tokens", "--BM", "256,128,256,128", "--BK", "96,96,96,96", "--bm", "32,32,32,32"], log_step="codegen")
-        elif get_model_name() == "bitnet_b1_58-3B":
-            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "bitnet_b1_58-3B", "--BM", "160,320,320", "--BK", "96,96,96", "--bm", "32,32,32"], log_step="codegen")
-        elif get_model_name() == "BitNet-b1.58-2B-4T":
-            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "bitnet_b1_58-3B", "--BM", "160,320,320", "--BK", "96,96,96", "--bm", "32,32,32"], log_step="codegen")    
+        elif get_model_name() == "nana_b1_58-3B":
+            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "nana_b1_58-3B", "--BM", "160,320,320", "--BK", "96,96,96", "--bm", "32,32,32"], log_step="codegen")
+        elif get_model_name() == "nana-b1.58-2B-4T":
+            run_command([sys.executable, "utils/codegen_tl2.py", "--model", "nana_b1_58-3B", "--BM", "160,320,320", "--BK", "96,96,96", "--bm", "32,32,32"], log_step="codegen")    
         else:
             raise NotImplementedError()
 

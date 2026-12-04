@@ -1,7 +1,7 @@
 #include <vector>
 #include <type_traits>
 #include <assert.h>
-#include "ggml-bitnet.h"
+#include "ggml-nana.h"
 #include "ggml-quants.h"
 #include "gemm-config.h"
 #include "ggml-cpu-impl.h"

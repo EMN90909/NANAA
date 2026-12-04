@@ -4,13 +4,13 @@ from configparser import ConfigParser
 
 def gen_ctor_code():
     kernel_code = "\n\
-#include \"ggml-bitnet.h\"\n\
+#include \"ggml-nana.h\"\n\
 #include <cstring>\n\
 #include <immintrin.h>\n\
-#define GGML_BITNET_MAX_NODES 8192\n\
+#define GGML_nana_MAX_NODES 8192\n\
 static bool initialized = false;\n\
-static bitnet_tensor_extra * bitnet_tensor_extras = nullptr;\n\
-static size_t bitnet_tensor_extras_index = 0;\n\
+static nana_tensor_extra * nana_tensor_extras = nullptr;\n\
+static size_t nana_tensor_extras_index = 0;\n\
 static void * aligned_malloc(size_t size) {\n\
 #if defined(_WIN32)\n\
     return _aligned_malloc(size, 64);\n\
@@ -76,8 +76,8 @@ inline void Transpose_8_8(\n\
 }\n\
 #endif\n\
 inline int32_t per_tensor_quant(int k, void* lut_scales_, void* b_) {\n\
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;\n\
-    bitnet_float_type* b = (bitnet_float_type*)b_;\n\
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;\n\
+    nana_float_type* b = (nana_float_type*)b_;\n\
 #if defined __AVX2__\n\
     __m256 max_vec = _mm256_set1_ps(0.f);\n\
     const __m256 vec_sign = _mm256_set1_ps(-0.0f);\n\
@@ -95,7 +95,7 @@ inline int32_t per_tensor_quant(int k, void* lut_scales_, void* b_) {\n\
     return 0;\n\
 }\n\
 inline int32_t partial_max_reset(int32_t bs, void* lut_scales_) {\n\
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;\n\
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;\n\
     #pragma unroll\n\
     for (int i=0; i< bs; i++) {\n\
         lut_scales[i] = 0.0;\n\
@@ -103,7 +103,7 @@ inline int32_t partial_max_reset(int32_t bs, void* lut_scales_) {\n\
     return 0;\n\
 }\n\
 template<int act_k>\n\
-inline int32_t three_lut_ctor(int8_t* qlut, bitnet_float_type* b, bitnet_float_type* lut_scales) {\n\
+inline int32_t three_lut_ctor(int8_t* qlut, nana_float_type* b, nana_float_type* lut_scales) {\n\
 #if defined __AVX2__\n\
     __m256i vec_lut[16];\n\
     const __m256i vec_bi = _mm256_set_epi32(84, 72, 60, 48, 36, 24, 12, 0);\n\
@@ -189,7 +189,7 @@ inline int32_t three_lut_ctor(int8_t* qlut, bitnet_float_type* b, bitnet_float_t
 }\n\
 \n\
 template<int act_k>\n\
-inline int32_t two_lut_ctor(int8_t* qlut, bitnet_float_type* b, bitnet_float_type* lut_scales) {\n\
+inline int32_t two_lut_ctor(int8_t* qlut, nana_float_type* b, nana_float_type* lut_scales) {\n\
 #if defined __AVX2__\n\
     __m256i vec_lut[16];\n\
     const __m256i vec_bi = _mm256_set_epi32(56, 48, 40, 32, 24, 16, 8, 0);\n\
@@ -625,7 +625,7 @@ def gen_top_api(kernel_shapes, k_list):
 
 def gen_transform_code(kernel_shapes):
     kernel_code = "\n\
-void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {\n\
+void ggml_nana_transform_tensor(struct ggml_tensor * tensor) {\n\
     if (!(is_type_supported(tensor->type) && tensor->backend == GGML_BACKEND_TYPE_CPU && tensor->extra == nullptr)) {\n\
         return;\n\
     }\n\
@@ -652,17 +652,17 @@ void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {\n\
     const int n_tile_num = m / bm;\n\
     const int BK = bk;\n\
     uint8_t * qweights;\n\
-    bitnet_float_type * scales;\n\
+    nana_float_type * scales;\n\
 \n\
-    scales = (bitnet_float_type *) aligned_malloc(sizeof(bitnet_float_type));\n\
+    scales = (nana_float_type *) aligned_malloc(sizeof(nana_float_type));\n\
     qweights = (uint8_t *) tensor->data;\n\
     int nbytes = (k - 256) * m / 3 * 5 / 8 + 256 * m / 2 * 4 / 8;\n\
     if (nbytes % 32 != 0) nbytes = 32 - nbytes % 32 + nbytes;\n\
     float * i2_scales = (float * )(qweights + nbytes);\n\
-    scales[0] = (bitnet_float_type) i2_scales[0];\n\
+    scales[0] = (nana_float_type) i2_scales[0];\n\
 \n\
-    tensor->extra = bitnet_tensor_extras + bitnet_tensor_extras_index;\n\
-    bitnet_tensor_extras[bitnet_tensor_extras_index++] = {\n\
+    tensor->extra = nana_tensor_extras + nana_tensor_extras_index;\n\
+    nana_tensor_extras[nana_tensor_extras_index++] = {\n\
         /* .lut_scales_size = */ lut_scales_size,\n\
         /* .BK              = */ BK,\n\
         /* .n_tile_num      = */ n_tile_num,\n\
@@ -681,10 +681,10 @@ def get_three_k_two_k(K, bk):
 
 if __name__ == "__main__":
     ModelShapeDict = {
-        "bitnet_b1_58-large"                : [[1536, 4096],
+        "nana_b1_58-large"                : [[1536, 4096],
                                                [1536, 1536],
                                                [4096, 1536]],
-        "bitnet_b1_58-3B"                   : [[3200, 8640],
+        "nana_b1_58-3B"                   : [[3200, 8640],
                                                [3200, 3200],
                                                [8640, 3200]],
         "Llama3-8B-1.58-100B-tokens"        : [[14336, 4096],
@@ -695,7 +695,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description='gen impl')
     parser.add_argument('--model',default="input", type=str, dest="model", 
-                        help="choose from bitnet_b1_58-large/bitnet_b1_58-3B/Llama3-8B-1.58-100B-tokens.")
+                        help="choose from nana_b1_58-large/nana_b1_58-3B/Llama3-8B-1.58-100B-tokens.")
     parser.add_argument('--BM',default="input", type=str,
                         help="block length when cutting one weight (M, K) into M / BM weights (BM, K).")
     parser.add_argument('--BK',default="input", type=str,
@@ -734,8 +734,8 @@ if __name__ == "__main__":
 
     output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "include")
 
-    with open(''.join([output_dir, "/bitnet-lut-kernels.h"]), 'w') as f:
-        f.write(''.join("#if defined(GGML_BITNET_X86_TL2)"))
+    with open(''.join([output_dir, "/nana-lut-kernels.h"]), 'w') as f:
+        f.write(''.join("#if defined(GGML_nana_X86_TL2)"))
         f.write(''.join(ctor_code))
         for code in tbl_impl_code:
             f.write(''.join(code))

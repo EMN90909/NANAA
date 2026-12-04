@@ -672,7 +672,7 @@ def quantize_to_i2_s(w: np.ndarray, override_scale: float = None) -> np.ndarray:
     Args:
         w: float weight tensor of shape (M, K)
         override_scale: if provided, use this as the I2_S scale instead of computing from data.
-                       For offline-quantized BitNet models, this should be the weight_scale value.
+                       For offline-quantized nana models, this should be the weight_scale value.
     """
     M, K = w.shape
     n = M * K
@@ -1027,9 +1027,9 @@ class LlamaModel(Model):
                 raise ValueError(f"Unprocessed experts: {experts}")
 
 
-@Model.register("BitnetForCausalLM", "BitNetForCausalLM")
-class BitnetModel(Model):
-    model_arch = gguf.MODEL_ARCH.BITNET_B158
+@Model.register("nanaForCausalLM", "nanaForCausalLM")
+class nanaModel(Model):
+    model_arch = gguf.MODEL_ARCH.nana_B158
 
     def set_vocab(self):
         try:

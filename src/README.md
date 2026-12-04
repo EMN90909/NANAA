@@ -1,6 +1,6 @@
-# BitNet CPU Inference Optimization
+# nana CPU Inference Optimization
 
-This update provides significant performance improvements for BitNet inference on CPU through paralleled kernel implementations, native I2_S GEMM/GEMV support, configurable tiling block size and embedding quantization.
+This update provides significant performance improvements for nana inference on CPU through paralleled kernel implementations, native I2_S GEMM/GEMV support, configurable tiling block size and embedding quantization.
 
 ## Update
 
@@ -42,7 +42,7 @@ This automatically converts embeddings to Q6_K format.
 
 **Manual conversion:**
 ```bash
-build/bin/llama-quantize --token-embedding-type Q6_K models/BitNet-b1.58-2B-4T/ggml-model-f32.gguf models/BitNet-b1.58-2B-4T/ggml-model-i2_s-embed-q6_k.gguf I2_S 1 1
+build/bin/llama-quantize --token-embedding-type Q6_K models/nana-b1.58-2B-4T/ggml-model-f32.gguf models/nana-b1.58-2B-4T/ggml-model-i2_s-embed-q6_k.gguf I2_S 1 1
 ```
 
 ## Optimizations
@@ -118,7 +118,7 @@ Evaluated multiple embedding quantization formats to balance memory usage, model
 
 <div align="center">
 
-Test configuration: BitNet-b1.58-2B-4T, TG128
+Test configuration: nana-b1.58-2B-4T, TG128
 
 | Embedding Type | Wikitext | PTB | LAMBADA | IMDB | AG NEWS |
 |:---:|:---:|:---:|:---:|:---:|:---:|
@@ -152,7 +152,7 @@ Test configuration: BitNet-b1.58-2B-4T, TG128
 Comparison of optimized parallel kernels vs. original implementation:
 
 **Test Configuration:**
-- Model: BitNet-b1.58-2B-4T
+- Model: nana-b1.58-2B-4T
 - Hardware: AMD EPYC 7V13
 - Threads: 1 / 2 / 4 / 8 / 12 / 16
 - Test: 128 prompt tokens (pp128) + 128 generated tokens (tg128)
@@ -165,7 +165,7 @@ Comparison of optimized parallel kernels vs. original implementation:
 </div>
 
 **Test Configuration:**
-- Model: BitNet-b1.58-2B-4T
+- Model: nana-b1.58-2B-4T
 - Hardware: Intel i7-13800H
 - Threads: 1 / 2 / 4 / 6
 - Test: 128 prompt tokens (pp128) + 128 generated tokens (tg128)
@@ -178,7 +178,7 @@ Comparison of optimized parallel kernels vs. original implementation:
 </div>
 
 **Test Configuration:**
-- Model: BitNet-b1.58-2B-4T
+- Model: nana-b1.58-2B-4T
 - Hardware: Cobalt 100
 - Threads: 1 / 2 / 4 / 8
 - Test: 128 prompt tokens (pp128) + 128 generated tokens (tg128)
@@ -194,7 +194,7 @@ Comparison of optimized parallel kernels vs. original implementation:
 
 ### Key Files Modified
 
-- `src/ggml-bitnet-mad.cpp`: Parallel kernel implementations
+- `src/ggml-nana-mad.cpp`: Parallel kernel implementations
 - `3rdparty/llama.cpp/ggml/src/ggml.c`: GEMM/GEMV integration
 - `include/gemm-config.h`: Configuration file
 

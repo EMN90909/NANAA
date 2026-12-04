@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.14)  # for add_link_options and implicit target directories.
-project("bitnet.cpp" C CXX)
+project("nana" C CXX)
 include(CheckIncludeFileCXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -12,8 +12,8 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # option list
-option(BITNET_ARM_TL1    "bitnet.cpp: use tl1 on arm platform"    OFF)
-option(BITNET_X86_TL2    "bitnet.cpp: use tl2 on x86 platform"    OFF)
+option(nana_ARM_TL1    "nana: use tl1 on arm platform"    OFF)
+option(nana_X86_TL2    "nana: use tl2 on x86 platform"    OFF)
 
 
 set(CMAKE_CXX_STANDARD_REQUIRED true)
@@ -22,14 +22,14 @@ set(CMAKE_C_STANDARD_REQUIRED true)
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 
 # override ggml options
-set(GGML_BITNET_ARM_TL1    ${BITNET_ARM_TL1})
-set(GGML_BITNET_X86_TL2    ${BITNET_X86_TL2})
+set(GGML_nana_ARM_TL1    ${nana_ARM_TL1})
+set(GGML_nana_X86_TL2    ${nana_X86_TL2})
 
-if (GGML_BITNET_ARM_TL1)
-    add_compile_definitions(GGML_BITNET_ARM_TL1)
+if (GGML_nana_ARM_TL1)
+    add_compile_definitions(GGML_nana_ARM_TL1)
 endif()
-if (GGML_BITNET_X86_TL2)
-    add_compile_definitions(GGML_BITNET_X86_TL2)
+if (GGML_nana_X86_TL2)
+    add_compile_definitions(GGML_nana_X86_TL2)
 endif()
 
 if (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

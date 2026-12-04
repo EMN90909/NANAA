@@ -213,7 +213,7 @@ class EmbeddingQuantizer:
                 continue
             
             # Try to extract data
-            # Format similar to: | bitnet-25 2B I2_S - 2 bpw ternary | 1012.28 MiB |     2.74 B | CPU        |      12 |         pp128 |        405.73 ± 3.69 |
+            # Format similar to: | nana-25 2B I2_S - 2 bpw ternary | 1012.28 MiB |     2.74 B | CPU        |      12 |         pp128 |        405.73 ± 3.69 |
             parts = [p.strip() for p in line.split('|')]
             
             if len(parts) >= 8 and 'pp128' in parts[6]:
@@ -394,11 +394,11 @@ class EmbeddingQuantizer:
 def main():
     parser = argparse.ArgumentParser(description='Quantize model embeddings to multiple formats')
     parser.add_argument('--input', '-i',
-                        default='../models/BitNet-b1.58-2B-4T/ggml-model-f32.gguf',
-                        help='Input model path (default: ../models/BitNet-b1.58-2B-4T/ggml-model-f32.gguf)')
+                        default='../models/nana-b1.58-2B-4T/ggml-model-f32.gguf',
+                        help='Input model path (default: ../models/nana-b1.58-2B-4T/ggml-model-f32.gguf)')
     parser.add_argument('--output-dir', '-o',
-                        default='../models/BitNet-b1.58-2B-4T',
-                        help='Output directory (default: ../models/BitNet-b1.58-2B-4T)')
+                        default='../models/nana-b1.58-2B-4T',
+                        help='Output directory (default: ../models/nana-b1.58-2B-4T)')
     parser.add_argument('--quantize-bin', '-q',
                         default='../build/bin/llama-quantize',
                         help='Path to llama-quantize binary (default: ../build/bin/llama-quantize)')

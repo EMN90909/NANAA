@@ -5,7 +5,7 @@ setup(
     name='bitlinear_cpp',
     ext_modules=[
         CUDAExtension('bitlinear_cuda', [
-            'bitnet_kernels.cu',
+            'nana_kernels.cu',
         ])
     ],
     cmdclass={

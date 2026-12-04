@@ -297,7 +297,7 @@ def main():
     parser = argparse.ArgumentParser(description='Tune GEMM configuration for optimal performance')
     parser.add_argument('--config', default='../include/gemm-config.h', 
                         help='Path to gemm-config.h file')
-    parser.add_argument('--model', default='../models/BitNet-b1.58-2B-4T/ggml-model-i2_s-embed-q6_k.gguf',
+    parser.add_argument('--model', default='../models/nana-b1.58-2B-4T/ggml-model-i2_s-embed-q6_k.gguf',
                         help='Path to model file')
     parser.add_argument('--threads', type=int, default=8,
                         help='Number of threads to use')

@@ -21,7 +21,7 @@ if "NO_LOCAL_GGUF" not in os.environ:
         sys.path.insert(1, str(_local_gguf))
 import gguf
 
-logger = logging.getLogger("convert-bitnet-embedding")
+logger = logging.getLogger("convert-nana-embedding")
 
 # Supported architectures: model_type -> gguf arch name
 SUPPORTED_ARCHS = {
@@ -58,7 +58,7 @@ def build_tensor_name_map(n_layers: int, arch: str) -> dict[str, str]:
             f"{pfx}.self_attn.q_norm.weight":           f"{blk}.attn_q_norm.weight",
             f"{pfx}.self_attn.k_norm.weight":           f"{blk}.attn_k_norm.weight",
 
-            # Per-projection input norms (BitNet-specific)
+            # Per-projection input norms (nana-specific)
             f"{pfx}.self_attn.q_proj.norm.weight":      f"{blk}.attn_q_norm_in.weight",
             f"{pfx}.self_attn.k_proj.norm.weight":      f"{blk}.attn_k_norm_in.weight",
             f"{pfx}.self_attn.v_proj.norm.weight":      f"{blk}.attn_v_norm_in.weight",
@@ -69,7 +69,7 @@ def build_tensor_name_map(n_layers: int, arch: str) -> dict[str, str]:
             f"{pfx}.mlp.up_proj.weight":                f"{blk}.ffn_up.weight",
             f"{pfx}.mlp.down_proj.weight":              f"{blk}.ffn_down.weight",
 
-            # Per-projection input norms for MLP (BitNet-specific)
+            # Per-projection input norms for MLP (nana-specific)
             f"{pfx}.mlp.gate_proj.norm.weight":         f"{blk}.ffn_gate_norm_in.weight",
             f"{pfx}.mlp.up_proj.norm.weight":           f"{blk}.ffn_up_norm_in.weight",
             f"{pfx}.mlp.down_proj.norm.weight":         f"{blk}.ffn_down_norm_in.weight",
@@ -497,7 +497,7 @@ def quantize_to_i2_s(w: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert bitnet-embeddings (Qwen3/Gemma3) to GGUF")
+    parser = argparse.ArgumentParser(description="Convert nana-embeddings (Qwen3/Gemma3) to GGUF")
     parser.add_argument("model", type=Path, help="Model directory")
     parser.add_argument("--outfile", type=Path, default=None, help="Output GGUF file")
     parser.add_argument("--outtype", choices=["f32", "f16", "i2_s"], default="f16",

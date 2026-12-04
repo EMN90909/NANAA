@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# dummy model generation script based on convert-hf-to-gguf-bitnet.py
+# dummy model generation script based on convert-hf-to-gguf-nana.py
 from __future__ import annotations
 import sys
 from pathlib import Path
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 import torch
 import gguf
-logger = logging.getLogger("generate-dummy-bitnet-model")
+logger = logging.getLogger("generate-dummy-nana-model")
 
 ###### MODEL HPARAMS CONFIGURATION ######
 
@@ -773,9 +773,9 @@ def preprocess_weights_tl2(
     return weight
     
 
-@Model.register("BitnetForCausalLM")
-class BitnetModel(Model):
-    model_arch = gguf.MODEL_ARCH.BITNET
+@Model.register("nanaForCausalLM")
+class nanaModel(Model):
+    model_arch = gguf.MODEL_ARCH.nana
     params: str = ""
     
     def set_params(self, params: str):
@@ -1018,7 +1018,7 @@ def read_gguf_file(gguf_file_path):
         
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate a dummy bitnet model with GGUF format")
+        description="Generate a dummy nana model with GGUF format")
     parser.add_argument(
         "--vocab-only", action="store_true",
         help="extract only the vocab",

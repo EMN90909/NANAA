@@ -1,9 +1,9 @@
-#if defined(GGML_BITNET_ARM_TL1)
-#include "ggml-bitnet.h"
-#define GGML_BITNET_MAX_NODES 8192
+#if defined(GGML_nana_ARM_TL1)
+#include "ggml-nana.h"
+#define GGML_nana_MAX_NODES 8192
 static bool initialized = false;
-static bitnet_tensor_extra * bitnet_tensor_extras = nullptr;
-static size_t bitnet_tensor_extras_index = 0;
+static nana_tensor_extra * nana_tensor_extras = nullptr;
+static size_t nana_tensor_extras_index = 0;
 static void * aligned_malloc(size_t size) {{
 #if defined(_WIN32)
     return _aligned_malloc(size, 64);
@@ -22,8 +22,8 @@ static void aligned_free(void * ptr) {{
 }}
 
 void per_tensor_quant(int k, void* lut_scales_, void* b_) {{
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;
-    bitnet_float_type* b = (bitnet_float_type*)b_;
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;
+    nana_float_type* b = (nana_float_type*)b_;
 #ifdef __ARM_NEON
     float32x4_t temp_max = vdupq_n_f32(0);
     for (int i=0; i < k / 4; i++) {{
@@ -51,7 +51,7 @@ void per_tensor_quant(int k, void* lut_scales_, void* b_) {{
 }}
 
 void partial_max_reset(void* lut_scales_) {{
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;
     *lut_scales = 0.0;
 }}
 
@@ -93,7 +93,7 @@ inline void Transpose_8_8(
 #endif
 
 template<int act_k>
-inline void lut_ctor(int8_t* qlut, bitnet_float_type* b, bitnet_float_type* lut_scales) {{
+inline void lut_ctor(int8_t* qlut, nana_float_type* b, nana_float_type* lut_scales) {{
 #ifdef __ARM_NEON
     int16x8_t vec_lut[16];
     float32_t scales = *lut_scales;
@@ -309,7 +309,7 @@ int32_t qgemm_lut_14336_4096(void* A, void* LUT, void* Scales, void* LUT_Scales,
     }
 #pragma unroll
     for (int i = 0; i < BM14336_4096; i++) {
-        ((bitnet_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((bitnet_float_type*)LUT_Scales)[0] * ((bitnet_float_type*)Scales)[0];
+        ((nana_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((nana_float_type*)LUT_Scales)[0] * ((nana_float_type*)Scales)[0];
     }
   return 0;
 };
@@ -427,7 +427,7 @@ int32_t qgemm_lut_4096_14336(void* A, void* LUT, void* Scales, void* LUT_Scales,
     }
 #pragma unroll
     for (int i = 0; i < BM4096_14336; i++) {
-        ((bitnet_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((bitnet_float_type*)LUT_Scales)[0] * ((bitnet_float_type*)Scales)[0];
+        ((nana_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((nana_float_type*)LUT_Scales)[0] * ((nana_float_type*)Scales)[0];
     }
   return 0;
 };
@@ -561,7 +561,7 @@ int32_t qgemm_lut_1024_4096(void* A, void* LUT, void* Scales, void* LUT_Scales, 
     }
 #pragma unroll
     for (int i = 0; i < BM1024_4096; i++) {
-        ((bitnet_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((bitnet_float_type*)LUT_Scales)[0] * ((bitnet_float_type*)Scales)[0];
+        ((nana_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((nana_float_type*)LUT_Scales)[0] * ((nana_float_type*)Scales)[0];
     }
   return 0;
 };
@@ -679,17 +679,17 @@ int32_t qgemm_lut_4096_4096(void* A, void* LUT, void* Scales, void* LUT_Scales, 
     }
 #pragma unroll
     for (int i = 0; i < BM4096_4096; i++) {
-        ((bitnet_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((bitnet_float_type*)LUT_Scales)[0] * ((bitnet_float_type*)Scales)[0];
+        ((nana_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((nana_float_type*)LUT_Scales)[0] * ((nana_float_type*)Scales)[0];
     }
   return 0;
 };
 
 template<int K>
 void preprocessor_k(void* B, void* LUT_Scales, void* QLUT) {{
-  partial_max_reset((&(((bitnet_float_type*)LUT_Scales)[0])));
-  per_tensor_quant(K, (&(((bitnet_float_type*)LUT_Scales)[0])), (&(((bitnet_float_type*)B)[0])));
+  partial_max_reset((&(((nana_float_type*)LUT_Scales)[0])));
+  per_tensor_quant(K, (&(((nana_float_type*)LUT_Scales)[0])), (&(((nana_float_type*)B)[0])));
   
-  lut_ctor<K>((&(((int8_t*)QLUT)[0])), (&(((bitnet_float_type*)B)[0])), (&(((bitnet_float_type*)LUT_Scales)[0])));
+  lut_ctor<K>((&(((int8_t*)QLUT)[0])), (&(((nana_float_type*)B)[0])), (&(((nana_float_type*)LUT_Scales)[0])));
 }}
 void ggml_preprocessor(int m, int k, void* B, void* LUT_Scales, void* QLUT) {
     if (m == 14336 && k == 4096) {
@@ -720,7 +720,7 @@ void ggml_qgemm_lut(int m, int k, void* A, void* LUT, void* Scales, void* LUT_Sc
     }
 }
 
-void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {
+void ggml_nana_transform_tensor(struct ggml_tensor * tensor) {
     if (!(is_type_supported(tensor->type) && tensor->backend == GGML_BACKEND_TYPE_CPU && tensor->extra == nullptr)) {
         return;
     }
@@ -752,15 +752,15 @@ else if (m == 4096 && k == 4096) {
     const int n_tile_num = m / bm;
     const int BK = bk;
     uint8_t * qweights;
-    bitnet_float_type * scales;
+    nana_float_type * scales;
 
-    scales = (bitnet_float_type *) aligned_malloc(sizeof(bitnet_float_type));
+    scales = (nana_float_type *) aligned_malloc(sizeof(nana_float_type));
     qweights = (uint8_t *) tensor->data;
     float * i2_scales = (float * )(qweights + k * m / 4);
-    scales[0] = (bitnet_float_type) i2_scales[0];
+    scales[0] = (nana_float_type) i2_scales[0];
 
-    tensor->extra = bitnet_tensor_extras + bitnet_tensor_extras_index;
-    bitnet_tensor_extras[bitnet_tensor_extras_index++] = {
+    tensor->extra = nana_tensor_extras + nana_tensor_extras_index;
+    nana_tensor_extras[nana_tensor_extras_index++] = {
         /* .lut_scales_size = */ lut_scales_size,
         /* .scales_size     = */ scales_size,
         /* .n_tile_num      = */ n_tile_num,

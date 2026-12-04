@@ -32,8 +32,8 @@ def main():
     utils_dir = Path(__file__).parent.resolve()
     project_root_dir = utils_dir.parent
 
-    preprocess_script = utils_dir / "preprocess-huggingface-bitnet.py"
-    convert_script = utils_dir / "convert-ms-to-gguf-bitnet.py"
+    preprocess_script = utils_dir / "preprocess-huggingface-nana.py"
+    convert_script = utils_dir / "convert-ms-to-gguf-nana.py"
     
     llama_quantize_binary = project_root_dir / "build" / "bin" / "llama-quantize"
 
@@ -41,8 +41,8 @@ def main():
     input_backup_file = model_dir / "model.safetensors.backup"
     preprocessed_output_file = model_dir / "model.safetensors"
 
-    gguf_f32_output = model_dir / "ggml-model-f32-bitnet.gguf"
-    gguf_i2s_output = model_dir / "ggml-model-i2s-bitnet.gguf"
+    gguf_f32_output = model_dir / "ggml-model-f32-nana.gguf"
+    gguf_i2s_output = model_dir / "ggml-model-i2s-nana.gguf"
 
     if not preprocess_script.is_file():
         print(f"Error: Preprocess script not found at '{preprocess_script}'")

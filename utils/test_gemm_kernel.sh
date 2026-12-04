@@ -494,7 +494,7 @@ extract_and_save() {
 
 # Run benchmark tests
 echo "=========================================="
-echo "BitNet-2B Typical Shapes Performance Test"
+echo "nana-2B Typical Shapes Performance Test"
 echo "=========================================="
 echo ""
 

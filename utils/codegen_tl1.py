@@ -4,11 +4,11 @@ from configparser import ConfigParser
 
 def gen_ctor_code():
     kernel_code = "\n\
-#include \"ggml-bitnet.h\"\n\
-#define GGML_BITNET_MAX_NODES 8192\n\
+#include \"ggml-nana.h\"\n\
+#define GGML_nana_MAX_NODES 8192\n\
 static bool initialized = false;\n\
-static bitnet_tensor_extra * bitnet_tensor_extras = nullptr;\n\
-static size_t bitnet_tensor_extras_index = 0;\n\
+static nana_tensor_extra * nana_tensor_extras = nullptr;\n\
+static size_t nana_tensor_extras_index = 0;\n\
 static void * aligned_malloc(size_t size) {{\n\
 #if defined(_WIN32)\n\
     return _aligned_malloc(size, 64);\n\
@@ -27,8 +27,8 @@ static void aligned_free(void * ptr) {{\n\
 }}\n\
 \n\
 void per_tensor_quant(int k, void* lut_scales_, void* b_) {{\n\
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;\n\
-    bitnet_float_type* b = (bitnet_float_type*)b_;\n\
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;\n\
+    nana_float_type* b = (nana_float_type*)b_;\n\
 #ifdef __ARM_NEON\n\
     float32x4_t temp_max = vdupq_n_f32(0);\n\
     for (int i=0; i < k / 4; i++) {{\n\
@@ -56,7 +56,7 @@ void per_tensor_quant(int k, void* lut_scales_, void* b_) {{\n\
 }}\n\
 \n\
 void partial_max_reset(void* lut_scales_) {{\n\
-    bitnet_float_type* lut_scales = (bitnet_float_type*)lut_scales_;\n\
+    nana_float_type* lut_scales = (nana_float_type*)lut_scales_;\n\
     *lut_scales = 0.0;\n\
 }}\n\
 \n\
@@ -98,7 +98,7 @@ inline void Transpose_8_8(\n\
 #endif\n\
 \n\
 template<int act_k>\n\
-inline void lut_ctor(int8_t* qlut, bitnet_float_type* b, bitnet_float_type* lut_scales) {{\n\
+inline void lut_ctor(int8_t* qlut, nana_float_type* b, nana_float_type* lut_scales) {{\n\
 #ifdef __ARM_NEON\n\
     int16x8_t vec_lut[16];\n\
     float32_t scales = *lut_scales;\n\
@@ -275,7 +275,7 @@ int32_t qgemm_lut_{0}(void* A, void* LUT, void* Scales, void* LUT_Scales, void* 
     }}\n\
 #pragma unroll\n\
     for (int i = 0; i < BM{0}; i++) {{\n\
-        ((bitnet_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((bitnet_float_type*)LUT_Scales)[0] * ((bitnet_float_type*)Scales)[0];\n\
+        ((nana_float_type*)C)[i] = (((int32_t*)CBits)[i]) / ((nana_float_type*)LUT_Scales)[0] * ((nana_float_type*)Scales)[0];\n\
     }}\n\
   return 0;\n\
 }};\n".format(pre, min(32, BK), k)])
@@ -311,16 +311,16 @@ def gen_preprocess_code():
     kernel_code = "\n\
 template<int K>\n\
 void preprocessor_k(void* B, void* LUT_Scales, void* QLUT) {{\n\
-  partial_max_reset((&(((bitnet_float_type*)LUT_Scales)[0])));\n\
-  per_tensor_quant(K, (&(((bitnet_float_type*)LUT_Scales)[0])), (&(((bitnet_float_type*)B)[0])));\n\
+  partial_max_reset((&(((nana_float_type*)LUT_Scales)[0])));\n\
+  per_tensor_quant(K, (&(((nana_float_type*)LUT_Scales)[0])), (&(((nana_float_type*)B)[0])));\n\
   \n\
-  lut_ctor<K>((&(((int8_t*)QLUT)[0])), (&(((bitnet_float_type*)B)[0])), (&(((bitnet_float_type*)LUT_Scales)[0])));\n\
+  lut_ctor<K>((&(((int8_t*)QLUT)[0])), (&(((nana_float_type*)B)[0])), (&(((nana_float_type*)LUT_Scales)[0])));\n\
 }}\n"
     return kernel_code
 
 def gen_transform_code(kernel_shape):
     kernel_code = "\n\
-void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {\n\
+void ggml_nana_transform_tensor(struct ggml_tensor * tensor) {\n\
     if (!(is_type_supported(tensor->type) && tensor->backend == GGML_BACKEND_TYPE_CPU && tensor->extra == nullptr)) {\n\
         return;\n\
     }\n\
@@ -348,15 +348,15 @@ void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {\n\
     const int n_tile_num = m / bm;\n\
     const int BK = bk;\n\
     uint8_t * qweights;\n\
-    bitnet_float_type * scales;\n\
+    nana_float_type * scales;\n\
 \n\
-    scales = (bitnet_float_type *) aligned_malloc(sizeof(bitnet_float_type));\n\
+    scales = (nana_float_type *) aligned_malloc(sizeof(nana_float_type));\n\
     qweights = (uint8_t *) tensor->data;\n\
     float * i2_scales = (float * )(qweights + k * m / 4);\n\
-    scales[0] = (bitnet_float_type) i2_scales[0];\n\
+    scales[0] = (nana_float_type) i2_scales[0];\n\
 \n\
-    tensor->extra = bitnet_tensor_extras + bitnet_tensor_extras_index;\n\
-    bitnet_tensor_extras[bitnet_tensor_extras_index++] = {\n\
+    tensor->extra = nana_tensor_extras + nana_tensor_extras_index;\n\
+    nana_tensor_extras[nana_tensor_extras_index++] = {\n\
         /* .lut_scales_size = */ lut_scales_size,\n\
         /* .BK              = */ BK,\n\
         /* .n_tile_num      = */ n_tile_num,\n\
@@ -369,10 +369,10 @@ void ggml_bitnet_transform_tensor(struct ggml_tensor * tensor) {\n\
 
 if __name__ == "__main__":
     ModelShapeDict = {
-        "bitnet_b1_58-large"                : [[1536, 4096],
+        "nana_b1_58-large"                : [[1536, 4096],
                                                [1536, 1536],
                                                [4096, 1536]],
-        "bitnet_b1_58-3B"                   : [[3200, 8640],
+        "nana_b1_58-3B"                   : [[3200, 8640],
                                                [3200, 3200],
                                                [8640, 3200]],
         "Llama3-8B-1.58-100B-tokens"        : [[14336, 4096],
@@ -383,7 +383,7 @@ if __name__ == "__main__":
     
     parser = argparse.ArgumentParser(description='gen impl')
     parser.add_argument('--model',default="input", type=str, dest="model", 
-                        help="choose from bitnet_b1_58-large/bitnet_b1_58-3B/Llama3-8B-1.58-100B-tokens.")
+                        help="choose from nana_b1_58-large/nana_b1_58-3B/Llama3-8B-1.58-100B-tokens.")
     parser.add_argument('--BM',default="input", type=str,
                         help="block length when cutting one weight (M, K) into M / BM weights (BM, K).")
     parser.add_argument('--BK',default="input", type=str,
@@ -418,8 +418,8 @@ if __name__ == "__main__":
 
     output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "include")
 
-    with open(''.join([output_dir, "/bitnet-lut-kernels.h"]), 'w') as f:
-        f.write(''.join("#if defined(GGML_BITNET_ARM_TL1)"))
+    with open(''.join([output_dir, "/nana-lut-kernels.h"]), 'w') as f:
+        f.write(''.join("#if defined(GGML_nana_ARM_TL1)"))
         f.write(''.join(ctor_code))
         for code in tbl_impl_code:
             f.write(''.join(code))

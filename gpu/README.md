@@ -1,6 +1,6 @@
-# BitNet Inference Kernel
+# nana Inference Kernel
 
-This repository provides a highly efficient GEMV kernel implementation for the BitNet model, optimized for W2A8 inference — 2-bit weights and 8-bit activations. It is tailored for use with the [BitNet-b1.58-2B-4T](https://arxiv.org/abs/2504.12285) model.
+This repository provides a highly efficient GEMV kernel implementation for the nana model, optimized for W2A8 inference — 2-bit weights and 8-bit activations. It is tailored for use with the [nana-b1.58-2B-4T](https://arxiv.org/abs/2504.12285) model.
 
 ## Features
 
@@ -14,14 +14,14 @@ Installation and kernel performance tests:
 
 ```bash
 # (Recommended) Create a new conda environment
-conda create --name bitnet-gpu "python<3.13"
-conda activate bitnet-gpu
+conda create --name nana-gpu "python<3.13"
+conda activate nana-gpu
 
 # Install dependencies
 pip install -r requirements.txt
 
 # Build the kernel
-cd bitnet_kernels
+cd nana_kernels
 bash compile.sh
 cd ..
 
@@ -32,10 +32,10 @@ python test.py
 End-to-end inference:
 
 ```bash
-# Download and convert the BitNet-b1.58-2B model
+# Download and convert the nana-b1.58-2B model
 mkdir checkpoints
-huggingface-cli download microsoft/bitnet-b1.58-2B-4T-bf16 --local-dir ./checkpoints/bitnet-b1.58-2B-4T-bf16
-python ./convert_safetensors.py --safetensors_file ./checkpoints/bitnet-b1.58-2B-4T-bf16/model.safetensors --output checkpoints/model_state.pt --model_name 2B
+huggingface-cli download microsoft/nana-b1.58-2B-4T-bf16 --local-dir ./checkpoints/nana-b1.58-2B-4T-bf16
+python ./convert_safetensors.py --safetensors_file ./checkpoints/nana-b1.58-2B-4T-bf16/model.safetensors --output checkpoints/model_state.pt --model_name 2B
 python ./convert_checkpoint.py --input ./checkpoints/model_state.pt
 rm ./checkpoints/model_state.pt
 
@@ -90,7 +90,7 @@ Tested on NVIDIA A100 40GB GPU, our custom W2A8 kernel shows significant speedup
 
 ### End-to-End Generation Latency
 
-Compared to a similarly-sized BF16 model (Gemma-2-2B using vLLM), BitNet-b1.58-2B with our kernel achieves consistent speedups across workloads:
+Compared to a similarly-sized BF16 model (Gemma-2-2B using vLLM), nana-b1.58-2B with our kernel achieves consistent speedups across workloads:
 
 | Input Length | Output Length | BF16 Latency (ms) | W2A8 Latency (ms) | Speedup Ratio |
 | --- | --- | --- | --- | --- |

@@ -1,35 +1,35 @@
-# BitNet-Embeddings-0.6B/270M: I2_S Conversion and Inference Optimization Guide
+# nana-Embeddings-0.6B/270M: I2_S Conversion and Inference Optimization Guide
 
 ## 1. Model Overview
 
-BitNet-Embeddings is a family of multilingual text embedding models developed by Microsoft BitNet team.
+nana-Embeddings is a family of multilingual text embedding models developed by Microsoft nana team.
 The models use decoder-only architecture with last-token pooling and L2 normalization to produce dense text embeddings.
 They can be applied to a wide range of tasks, including text retrieval, clustering, semantic similarity, classification, bitext mining, and reranking.
 They achieve competitive performance on public benchmarks while maintaining excellent inference and storage efficiency.
 
-- **Developed by:** BitNet Team, Microsoft Research
-- **Model type:** BitNet b1.58 based Text Embeddings
+- **Developed by:** nana Team, Microsoft Research
+- **Model type:** nana b1.58 based Text Embeddings
 - **Language(s):** Multilingual
 - **License:** MIT License
 
 ### Model Sources
 
-- **Repository:** [https://github.com/microsoft/BitNet](https://github.com/microsoft/BitNet)
-- **Paper:** [The Era of 1-bit LLMs: BitNet b1.58 and its Inference Optimization](https://arxiv.org/abs/2402.17764)
+- **Repository:** [https://github.com/microsoft/nana](https://github.com/microsoft/nana)
+- **Paper:** [The Era of 1-bit LLMs: nana b1.58 and its Inference Optimization](https://arxiv.org/abs/2402.17764)
 - **Paper:** [Multilingual E5 Text Embeddings: A Technical Report](https://arxiv.org/abs/2402.05672)
 
 | Model | Weights | Parameters | Embedding Dimension | Max Tokens | MTEB v2 Mean |
 |---|---|---|---|---|---|
-| [bitnet-embeddings-270m](https://huggingface.co/microsoft/bitnet-embedding-270m) | 1.58-bit | 270M | 640 | 32,768 | 66.26 |
+| [nana-embeddings-270m](https://huggingface.co/microsoft/nana-embedding-270m) | 1.58-bit | 270M | 640 | 32,768 | 66.26 |
 | [harrier-oss-v1-270m](https://huggingface.co/microsoft/harrier-oss-v1-270m) | bf16 | 270M | 640 | 32,768 | 66.5 |
-| [bitnet-embeddings-0.6b](https://huggingface.co/microsoft/bitnet-embedding-0.6b) | 1.58-bit | 0.6B | 1,024 | 32,768 | 67.49 |
+| [nana-embeddings-0.6b](https://huggingface.co/microsoft/nana-embedding-0.6b) | 1.58-bit | 0.6B | 1,024 | 32,768 | 67.49 |
 | [harrier-oss-v1-0.6b](https://huggingface.co/microsoft/harrier-oss-v1-0.6b) | bf16 | 0.6B | 1,024 | 32,768 | 69.0 |
 
 ---
 
 ## 2. Model Details
 
-- **Architecture**: Transformer-based, modified with BitLinear layers (BitNet framework).
+- **Architecture**: Transformer-based, modified with BitLinear layers (nana framework).
   - Uses Rotary Position Embeddings (RoPE).
   - Employs SubLN (sub-layer normalization) for training stabilization under quantization.
   - No bias terms in linear or normalization layers.
@@ -40,11 +40,11 @@ They achieve competitive performance on public benchmarks while maintaining exce
 - **Context Length**: 32,768 tokens.
 - **Pooling Strategy**: Last-token (EOS) pooling followed by L2 normalization.
 - **Training Pipeline**:
-  1. **BitNet Conversion**: Convert backbone into a BitNet-style encoder with ternary weights, quantized activations, and SubLN normalization.
+  1. **nana Conversion**: Convert backbone into a nana-style encoder with ternary weights, quantized activations, and SubLN normalization.
   2. **Continual Contrastive Pre-training**: Trained on 1B text pairs with InfoNCE loss.
   3. **Distillation-based Supervised Fine-tuning**: Contrastive loss + similarity-distribution distillation + attention-relation distillation from FP16 teacher.
 
-| Model | [bitnet-embedding-0.6B](https://huggingface.co/microsoft/bitnet-embedding-0.6b) | [bitnet-embedding-270M](https://huggingface.co/microsoft/bitnet-embedding-270m) |
+| Model | [nana-embedding-0.6B](https://huggingface.co/microsoft/nana-embedding-0.6b) | [nana-embedding-270M](https://huggingface.co/microsoft/nana-embedding-270m) |
 |---|---|---|
 | Backbone | Qwen3-0.6B | Gemma3 |
 | Parameters | ~0.6B | ~270M |
@@ -62,8 +62,8 @@ They achieve competitive performance on public benchmarks while maintaining exce
 
 | Model | Weights | Bitext | Classification | Clustering | Pair Class. | Reranking | Retrieval | STS | **Mean** |
 |---|---|---|---|---|---|---|---|---|---|
-| bitnet-embeddings-270m | 1.58-bit | 80.47 | 71.09 | 52.37 | 79.72 | 60.50 | 66.71 | 74.35 | **66.26** |
-| bitnet-embeddings-0.6b | 1.58-bit | 81.47 | 72.65 | 53.06 | 80.47 | 62.12 | 68.33 | 74.97 | **67.49** |
+| nana-embeddings-270m | 1.58-bit | 80.47 | 71.09 | 52.37 | 79.72 | 60.50 | 66.71 | 74.35 | **66.26** |
+| nana-embeddings-0.6b | 1.58-bit | 81.47 | 72.65 | 53.06 | 80.47 | 62.12 | 68.33 | 74.97 | **67.49** |
 
 ### Embedding Quantization
 
@@ -75,14 +75,14 @@ The output embeddings can be quantized to 8, 4, 2, or even 1 bit, allowing users
 
 The models are trained with contrastive learning objectives on a large-scale mixture of multilingual datasets covering diverse tasks.
 Knowledge distillation from larger embedding models is used during training.
-The BitNet quantization is applied to all linear layers, resulting in 1.58-bit ternary weights while keeping activations in higher precision.
+The nana quantization is applied to all linear layers, resulting in 1.58-bit ternary weights while keeping activations in higher precision.
 
-### MMTEB (eng, v2) — BitNet 0.6B vs FP16 Teacher
+### MMTEB (eng, v2) — nana 0.6B vs FP16 Teacher
 
 | Model | Cls. | Clust. | PairCls. | Rerank. | Retr. | STS | Summ. | Avg. | Speed (t/s) |
 |-------|------|--------|----------|--------|-------|-----|-------|------|-------------|
 | FP16 Teacher | 86.37 | 55.48 | 82.56 | 43.89 | 55.34 | 81.15 | 31.87 | 67.95 | 382.15 |
-| **BitNet Embedding 0.6B** | **86.49** | **55.42** | **82.30** | **43.41** | **54.03** | **81.15** | **32.06** | **67.60** | **870.90** |
+| **nana Embedding 0.6B** | **86.49** | **55.42** | **82.30** | **43.41** | **54.03** | **81.15** | **32.06** | **67.60** | **870.90** |
 
 The model achieves **67.60** average score on MMTEB (eng, v2), only **0.35 points** below the FP16 teacher, while delivering **2.28x** higher CPU throughput.
 
@@ -92,7 +92,7 @@ The model achieves **67.60** average score on MMTEB (eng, v2), only **0.35 point
 
 ### 3.1 Background
 
-BitNet embedding models apply per-projection RMSNorm (`BitLinear`) before each linear projection (q/k/v/o/gate/up/down). Each projection has a `.norm.weight` that applies RMSNorm to the input **before** the matmul:
+nana embedding models apply per-projection RMSNorm (`BitLinear`) before each linear projection (q/k/v/o/gate/up/down). Each projection has a `.norm.weight` that applies RMSNorm to the input **before** the matmul:
 
 ```
 x → RMSNorm(x, norm.weight) → activation_quant(8bit) → matmul(weight_quant(ternary))
@@ -100,11 +100,11 @@ x → RMSNorm(x, norm.weight) → activation_quant(8bit) → matmul(weight_quant
 
 This pattern does **not** exist in any standard llama.cpp architecture:
 - Standard Qwen3/Gemma3: no per-projection norms
-- Standard BitNet: has `attn_sub_norm`/`ffn_sub_norm` at different positions (after attention/gate*up, not before each projection)
+- Standard nana: has `attn_sub_norm`/`ffn_sub_norm` at different positions (after attention/gate*up, not before each projection)
 
 Currently two base architectures are supported (see [§2. Model Details](#2-model-details) for general architecture comparison). Key conversion-relevant parameters:
 
-| | bitnet-embeddings-0.6b (Qwen3) | bitnet-embeddings-270m (Gemma3) |
+| | nana-embeddings-0.6b (Qwen3) | nana-embeddings-270m (Gemma3) |
 |---|---|---|
 | Architecture (`model_type`) | `qwen3` | `gemma3_text` |
 | head_dim | 128 (note: != hidden_size/num_heads = 64) | 256 (note: != hidden_size/num_heads = 160) |
@@ -141,16 +141,16 @@ Currently two base architectures are supported (see [§2. Model Details](#2-mode
 | `layers.{i}.self_attn.o_proj.weight` | `blk.{i}.attn_output.weight` | |
 | `layers.{i}.self_attn.q_norm.weight` | `blk.{i}.attn_q_norm.weight` | QK head norm |
 | `layers.{i}.self_attn.k_norm.weight` | `blk.{i}.attn_k_norm.weight` | QK head norm |
-| `layers.{i}.self_attn.q_proj.norm.weight` | `blk.{i}.attn_q_norm_in.weight` | BitNet per-projection |
-| `layers.{i}.self_attn.k_proj.norm.weight` | `blk.{i}.attn_k_norm_in.weight` | BitNet per-projection |
-| `layers.{i}.self_attn.v_proj.norm.weight` | `blk.{i}.attn_v_norm_in.weight` | BitNet per-projection |
-| `layers.{i}.self_attn.o_proj.norm.weight` | `blk.{i}.attn_output_norm_in.weight` | BitNet per-projection |
+| `layers.{i}.self_attn.q_proj.norm.weight` | `blk.{i}.attn_q_norm_in.weight` | nana per-projection |
+| `layers.{i}.self_attn.k_proj.norm.weight` | `blk.{i}.attn_k_norm_in.weight` | nana per-projection |
+| `layers.{i}.self_attn.v_proj.norm.weight` | `blk.{i}.attn_v_norm_in.weight` | nana per-projection |
+| `layers.{i}.self_attn.o_proj.norm.weight` | `blk.{i}.attn_output_norm_in.weight` | nana per-projection |
 | `layers.{i}.mlp.gate_proj.weight` | `blk.{i}.ffn_gate.weight` | |
 | `layers.{i}.mlp.up_proj.weight` | `blk.{i}.ffn_up.weight` | |
 | `layers.{i}.mlp.down_proj.weight` | `blk.{i}.ffn_down.weight` | |
-| `layers.{i}.mlp.gate_proj.norm.weight` | `blk.{i}.ffn_gate_norm_in.weight` | BitNet per-projection |
-| `layers.{i}.mlp.up_proj.norm.weight` | `blk.{i}.ffn_up_norm_in.weight` | BitNet per-projection |
-| `layers.{i}.mlp.down_proj.norm.weight` | `blk.{i}.ffn_down_norm_in.weight` | BitNet per-projection |
+| `layers.{i}.mlp.gate_proj.norm.weight` | `blk.{i}.ffn_gate_norm_in.weight` | nana per-projection |
+| `layers.{i}.mlp.up_proj.norm.weight` | `blk.{i}.ffn_up_norm_in.weight` | nana per-projection |
+| `layers.{i}.mlp.down_proj.norm.weight` | `blk.{i}.ffn_down_norm_in.weight` | nana per-projection |
 
 #### Architecture-Specific Tensors
 
@@ -180,7 +180,7 @@ Additional conversion differences:
 
 ### 3.3 Conversion Script
 
-#### `utils/convert-bitnet-embedding-to-gguf.py`
+#### `utils/convert-nana-embedding-to-gguf.py`
 
 Unified standalone conversion script (safetensors → GGUF) that **auto-detects** the model architecture from `config.json`'s `model_type` field (`qwen3` or `gemma3_text`). Key features:
 
@@ -223,39 +223,39 @@ Note: `output.weight` (lm_head) is skipped for embedding models — it is not ne
 #### Example Usage
 
 ```bash
-# I2_S conversion (requires BitNet natively-trained models with ternary weights)
-# Source: https://huggingface.co/microsoft/bitnet-embedding-0.6b
+# I2_S conversion (requires nana natively-trained models with ternary weights)
+# Source: https://huggingface.co/microsoft/nana-embedding-0.6b
 # Output: ~699 MiB (~50% of F16 size for 0.6B)
-python3 utils/convert-bitnet-embedding-to-gguf.py \
-  /path/to/bitnet-embeddings-0.6b \
+python3 utils/convert-nana-embedding-to-gguf.py \
+  /path/to/nana-embeddings-0.6b \
   --outtype i2_s \
-  --outfile bitnet-embeddings-0.6b-i2_s.gguf
+  --outfile nana-embeddings-0.6b-i2_s.gguf
 
-# Source: https://huggingface.co/microsoft/bitnet-embedding-270m
-python3 utils/convert-bitnet-embedding-to-gguf.py \
-  /path/to/bitnet-embeddings-270m \
+# Source: https://huggingface.co/microsoft/nana-embedding-270m
+python3 utils/convert-nana-embedding-to-gguf.py \
+  /path/to/nana-embeddings-270m \
   --outtype i2_s \
-  --outfile bitnet-embeddings-270m-i2_s.gguf
+  --outfile nana-embeddings-270m-i2_s.gguf
 
-# F16 conversion (for baseline comparison, does NOT require BitNet-trained models)
+# F16 conversion (for baseline comparison, does NOT require nana-trained models)
 # Can use standard FP16/BF16 teacher models directly
 # Output: ~1.11 GiB for 0.6B (595.78M params)
-python3 utils/convert-bitnet-embedding-to-gguf.py \
+python3 utils/convert-nana-embedding-to-gguf.py \
   /path/to/multilingual-e5-0.6b-260311 \
   --outtype f16 \
   --outfile multilingual-e5-0.6b-f16.gguf
 
-python3 utils/convert-bitnet-embedding-to-gguf.py \
+python3 utils/convert-nana-embedding-to-gguf.py \
   /path/to/multilingual-e5-270m-260311 \
   --outtype f16 \
   --outfile multilingual-e5-270m-f16.gguf
 ```
 
-> **Note:** `multilingual-e5-*` is the **teacher/baseline model** with standard float weights, used as the F16 performance reference. `bitnet-embeddings-*` is the **1-bit quantized student model** with ternary weights, converted to I2_S for efficient CPU inference. Benchmarking compares both to measure the throughput gain and quality trade-off.
+> **Note:** `multilingual-e5-*` is the **teacher/baseline model** with standard float weights, used as the F16 performance reference. `nana-embeddings-*` is the **1-bit quantized student model** with ternary weights, converted to I2_S for efficient CPU inference. Benchmarking compares both to measure the throughput gain and quality trade-off.
 
 #### Tensor Type Summary
 
-| Tensor | F16 (baseline) | I2_S (BitNet) |
+| Tensor | F16 (baseline) | I2_S (nana) |
 |--------|----------------|---------------|
 | Linear projections (q/k/v/o/gate/up/down) | float16 | I2_S (2-bit packed + float32 scale) |
 | Embedding (`token_embd.weight`) | float16 | float16 |
@@ -279,7 +279,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="${SCRIPT_DIR}/eval_mmteb_v2.py"
-BUILD_DIR="/path/to/BitNet/build"
+BUILD_DIR="/path/to/nana/build"
 MODEL_BASE="/path/to/models"
 OUTPUT_DIR="${SCRIPT_DIR}/eval_results"
 LOG_DIR="${OUTPUT_DIR}/log"
@@ -298,14 +298,14 @@ nohup python "$SCRIPT" \
     --gpu 0 \
     > "$LOG_DIR/eval_f16.log" 2>&1 &
 
-# Group 2: I2_S (bitnet-embeddings safetensors vs i2s GGUF)
-echo "Starting Group 2: bitnet-embeddings-0.6b (safetensors vs i2s GGUF)"
+# Group 2: I2_S (nana-embeddings safetensors vs i2s GGUF)
+echo "Starting Group 2: nana-embeddings-0.6b (safetensors vs i2s GGUF)"
 nohup python "$SCRIPT" \
-    --model-dir "$MODEL_BASE/bitnet-embeddings-0.6b" \
-    --i2s-gguf "$MODEL_BASE/bitnet-embeddings-0.6b/bitnet-embeddings-0.6b-i2_s.gguf" \
+    --model-dir "$MODEL_BASE/nana-embeddings-0.6b" \
+    --i2s-gguf "$MODEL_BASE/nana-embeddings-0.6b/nana-embeddings-0.6b-i2_s.gguf" \
     --build-dir "$BUILD_DIR" \
-    --output-dir "$OUTPUT_DIR/bitnet-embeddings-0.6b" \
-    --model-name "bitnet-embeddings-0.6b" \
+    --output-dir "$OUTPUT_DIR/nana-embeddings-0.6b" \
+    --model-name "nana-embeddings-0.6b" \
     --model-type i2s \
     --gpu 1 \
     > "$LOG_DIR/eval_i2s.log" 2>&1 &
@@ -315,7 +315,7 @@ echo "Both tasks running in background."
 
 #### Accuracy Results
 
-**bitnet-embeddings-0.6B:**
+**nana-embeddings-0.6B:**
 
 | Task | Safetensors | F16.gguf | I2_S.gguf |
 |------|-------------|----------|-----------|
@@ -331,9 +331,9 @@ echo "Both tasks running in background."
 
 > I2_S.gguf achieves **0.7180** average, only **0.0008** below the original safetensors (0.7188) and **0.0032** below F16.gguf (0.7212) — negligible accuracy loss.
 
-**bitnet-embeddings-270M:**
+**nana-embeddings-270M:**
 
-Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf16 model without BitNet training, serving as the baseline. The Safetensors and I2_S.gguf columns are from the same BitNet-trained model.
+Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf16 model without nana training, serving as the baseline. The Safetensors and I2_S.gguf columns are from the same nana-trained model.
 
 | Task | Safetensors | F16.gguf | I2_S.gguf |
 |------|-------------|----------|-----------|
@@ -347,7 +347,7 @@ Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf1
 | STSBenchmark | 0.7998 | 0.7942 | 0.7947 |
 | **AVERAGE** | **0.7998** | **0.6626** | **0.6607** |
 
-> For 270M, Safetensors vs I2_S.gguf are from the same BitNet model — I2_S conversion preserves accuracy faithfully (**0.6607** vs Safetensors **0.7998** difference is due to different evaluation setup, not conversion loss). F16.gguf vs I2_S.gguf differ by only **0.0019**.
+> For 270M, Safetensors vs I2_S.gguf are from the same nana model — I2_S conversion preserves accuracy faithfully (**0.6607** vs Safetensors **0.7998** difference is due to different evaluation setup, not conversion loss). F16.gguf vs I2_S.gguf differ by only **0.0019**.
 
 
 ---
@@ -365,18 +365,18 @@ Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf1
 ### Option 1: Using setup_env.py (recommended)
 
 ```bash
-git clone --recursive https://github.com/microsoft/BitNet.git
-cd BitNet
-cd 3rdparty/llama.cpp && git checkout release-bitnet-embedding-0.6b-270m && cd ../..
-python setup_env.py -hr microsoft/bitnet-embedding-0.6b -md /path/to/save/model
+git clone --recursive https://github.com/microsoft/nana.git
+cd nana
+cd 3rdparty/llama.cpp && git checkout release-nana-embedding-0.6b-270m && cd ../..
+python setup_env.py -hr microsoft/nana-embedding-0.6b -md /path/to/save/model
 ```
 
 ### Option 2: Using CMake directly
 
 ```bash
-git clone --recursive https://github.com/microsoft/BitNet.git
-cd BitNet
-cd 3rdparty/llama.cpp && git checkout release-bitnet-embedding-0.6b-270m && cd ../..
+git clone --recursive https://github.com/microsoft/nana.git
+cd nana
+cd 3rdparty/llama.cpp && git checkout release-nana-embedding-0.6b-270m && cd ../..
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER=clang \
@@ -393,8 +393,8 @@ cmake --build build --target llama-embedding llama-bench -j$(nproc)
 
 ```bash
 ./build/bin/llama-embedding \
-  -m /path/to/save/model/bitnet-embedding-0.6b/ggml-model-i2_s.gguf \
-  -p "query: What is BitNet?" \
+  -m /path/to/save/model/nana-embedding-0.6b/ggml-model-i2_s.gguf \
+  -p "query: What is nana?" \
   --embd-normalize 2 \
   --embd-output-format array
 ```
@@ -422,7 +422,7 @@ BENCH="./build/bin/llama-bench"
 THREADS=${1:-8}
 
 GGUF_F16="/path/to/models/multilingual-e5-0.6b/embeddings-0.6b-f16.gguf"
-GGUF_I2S="/path/to/models/bitnet-embeddings-0.6b/bitnet-embeddings-0.6b-i2_s.gguf"
+GGUF_I2S="/path/to/models/nana-embeddings-0.6b/nana-embeddings-0.6b-i2_s.gguf"
 
 BENCH_ARGS="-t $THREADS -p 128,256,512,1024,2048,4096 -n 32,64 -r 3 -ngl 0"
 
@@ -448,7 +448,7 @@ echo "Done."
 - **270M model**: I2_S achieves **1.32x–1.74x** speedup over F16. The smaller speedup compared to 0.6B is expected — the 270M model has fewer linear projection parameters relative to other operations, so the benefit of ternary weight quantization is proportionally smaller.
 - **General trend**: Speedup is highest at short prompt lengths where matmul (weight-bound) dominates, and decreases at longer prompts where attention (compute-bound) takes over.
 
-#### bitnet-embedding-0.6B
+#### nana-embedding-0.6B
 
 | Test | F16.gguf (t/s) | **I2_S.gguf (t/s)** | Speedup |
 |------|---------------|-----------------|---------|
@@ -459,7 +459,7 @@ echo "Done."
 | pp2048 | 298.21 | **481.14** | **1.61x** |
 | pp4096 | 236.76 | **336.32** | **1.42x** |
 
-#### bitnet-embedding-270m
+#### nana-embedding-270m
 
 | Test | F16.gguf (t/s) | **I2_S.gguf (t/s)** | Speedup |
 |------|---------------|-----------------|---------|
@@ -502,7 +502,7 @@ The embedding is then L2-normalized.
 
 ### Out-of-Scope Use
 
-- BitNet-Embeddings does not generate any human-readable texts. It maps input texts into dense embedding vectors.
+- nana-Embeddings does not generate any human-readable texts. It maps input texts into dense embedding vectors.
 - **Limited Training Data Representation:** Performance in low-resource languages may be significantly limited.
 - **Domain-Specific Limitations:** Specific or niche domains such as legal, medical, or scientific literature may not be adequately represented.
 - **Use in High-Risk Applications:** Not recommended for commercial or real-world applications without further testing and development.
@@ -512,15 +512,15 @@ The embedding is then L2-normalized.
 ## 8. Citation
 
 ```bibtex
-@article{bitnet2024,
-  title={The Era of 1-bit LLMs: BitNet b1.58 and its Inference Optimization},
+@article{nana2024,
+  title={The Era of 1-bit LLMs: nana b1.58 and its Inference Optimization},
   author={Ma, Shuming and Wang, Hongyu and others},
   journal={arXiv preprint arXiv:2402.17764},
   year={2024}
 }
 
-@inproceedings{wang2025bitnet,
-  title={BitNet.cpp: Efficient Edge Inference for Ternary LLMs},
+@inproceedings{wang2025nana,
+  title={nana: Efficient Edge Inference for Ternary LLMs},
   author={Wang, Jinheng and Zhou, Hansong and Song, Ting and Cao, Shijie and Xia, Yan and Cao, Ting and Wei, Jianyu and Ma, Shuming and Wang, Hongyu and Wei, Furu},
   booktitle={Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
   pages={9305--9322},

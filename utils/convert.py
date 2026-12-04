@@ -42,7 +42,7 @@ if hasattr(faulthandler, 'register') and hasattr(signal, 'SIGUSR1'):
 
 NDArray: TypeAlias = 'np.ndarray[Any, Any]'
 
-ARCH = gguf.MODEL_ARCH.BITNET
+ARCH = gguf.MODEL_ARCH.nana
 
 DEFAULT_CONCURRENCY = 16
 
@@ -1337,7 +1337,7 @@ def convert_model_names(model: LazyModel, params: Params, skip_unknown: bool) ->
         else:
             break
     
-    # check if is bitnet
+    # check if is nana
     if ARCH == 33:
         del tmp['output.weight']
 

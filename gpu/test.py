@@ -10,9 +10,9 @@ import numpy as np
 torch.manual_seed(42)
 np.random.seed(42)
 
-bitnet_lib = ctypes.CDLL('bitnet_kernels/libbitnet.so')
+nana_lib = ctypes.CDLL('nana_kernels/libnana.so')
 
-def bitnet_int8xint2_linear(input0, input1, s, ws, ret):
+def nana_int8xint2_linear(input0, input1, s, ws, ret):
     out_shape = list(input0.shape)
     out_shape[-1] = input1.shape[0]
 
@@ -24,7 +24,7 @@ def bitnet_int8xint2_linear(input0, input1, s, ws, ret):
     N = input1.shape[0]
     K = input1.shape[1] * 4
 
-    bitnet_lib.bitlinear_int8xint2(*[ctypes.c_void_p(input0.data_ptr()), ctypes.c_void_p(input1.data_ptr()), ctypes.c_void_p(ret.data_ptr()), ctypes.c_void_p(s.data_ptr()), ctypes.c_void_p(ws.data_ptr()), ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(K), ctypes.c_void_p(stream.cuda_stream)])
+    nana_lib.bitlinear_int8xint2(*[ctypes.c_void_p(input0.data_ptr()), ctypes.c_void_p(input1.data_ptr()), ctypes.c_void_p(ret.data_ptr()), ctypes.c_void_p(s.data_ptr()), ctypes.c_void_p(ws.data_ptr()), ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(K), ctypes.c_void_p(stream.cuda_stream)])
 
     return ret
 
@@ -56,7 +56,7 @@ if __name__ == '__main__':
             ws = torch.ones(6, dtype=torch.bfloat16, device='cuda')
 
             ret = torch.empty((1,N), dtype=torch.bfloat16, device=input0.device)
-            out = bitnet_int8xint2_linear(input0, weight_compressed, s, ws, ret)
+            out = nana_int8xint2_linear(input0, weight_compressed, s, ws, ret)
 
             print(f'custom == np {torch.all(out==out_np)}')
 
@@ -69,8 +69,8 @@ if __name__ == '__main__':
         s = torch.ones(1, dtype=torch.bfloat16, device='cuda')
         ws = torch.ones(6, dtype=torch.bfloat16, device='cuda')
         t0 = benchmark.Timer(
-            stmt="bitnet_int8xint2_linear(input0, weight_compressed, s, ws, ret)",
-            setup="from __main__ import input0, weight_compressed, s, ws, ret, bitnet_int8xint2_linear",
+            stmt="nana_int8xint2_linear(input0, weight_compressed, s, ws, ret)",
+            setup="from __main__ import input0, weight_compressed, s, ws, ret, nana_int8xint2_linear",
             num_threads=1,
         )
 
@@ -91,7 +91,7 @@ if __name__ == '__main__':
         # with profile(activities=activities, record_shapes=True) as prof:
         #     with record_function("model_inference1"):
         #         for _ in range(10):
-        #             bitnet_int8xint2_linear(input0, weight_compressed, s, ws, ret)
+        #             nana_int8xint2_linear(input0, weight_compressed, s, ws, ret)
         #             torch.matmul(input0_fp16,weight_fp16)
         #             torch.matmul(input0_bf16,weight_bf16)
 

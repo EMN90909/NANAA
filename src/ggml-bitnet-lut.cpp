@@ -9,36 +9,36 @@
 #include <immintrin.h>
 #endif
 
-#include "ggml-bitnet.h"
+#include "ggml-nana.h"
 #include "ggml-quants.h"
 #include "ggml-cpu-impl.h"
 
-#if defined(GGML_BITNET_ARM_TL1) || defined(GGML_BITNET_X86_TL2)
-#include "bitnet-lut-kernels.h"
+#if defined(GGML_nana_ARM_TL1) || defined(GGML_nana_X86_TL2)
+#include "nana-lut-kernels.h"
 #endif
 
-#if defined(GGML_BITNET_ARM_TL1)
+#if defined(GGML_nana_ARM_TL1)
 
-void ggml_bitnet_init(void) {
+void ggml_nana_init(void) {
     if (initialized) {
         return;
     }
     initialized = true;
 
-    if (bitnet_tensor_extras == nullptr) {
-        bitnet_tensor_extras = new bitnet_tensor_extra[GGML_BITNET_MAX_NODES];
+    if (nana_tensor_extras == nullptr) {
+        nana_tensor_extras = new nana_tensor_extra[GGML_nana_MAX_NODES];
     }
-    bitnet_tensor_extras_index = 0;
+    nana_tensor_extras_index = 0;
 }
 
-void ggml_bitnet_free(void) {
+void ggml_nana_free(void) {
     if (!initialized) {
         return;
     }
     initialized = false;
 
-    delete[] bitnet_tensor_extras;
-    bitnet_tensor_extras = nullptr;
+    delete[] nana_tensor_extras;
+    nana_tensor_extras = nullptr;
 }
 
 static bool do_permutate(enum ggml_type type) {
@@ -49,7 +49,7 @@ static bool do_permutate(enum ggml_type type) {
     }
 }
 
-bool ggml_bitnet_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
+bool ggml_nana_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
     if ((is_type_supported(src0->type)) &&
         src1->type == GGML_TYPE_F32 &&
         dst->type == GGML_TYPE_F32) {
@@ -60,21 +60,21 @@ bool ggml_bitnet_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_
     return false;
 }
 
-size_t ggml_bitnet_mul_mat_get_wsize(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
+size_t ggml_nana_mul_mat_get_wsize(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
     const size_t ne01 = src0->ne[1];
     const size_t ne10 = src1->ne[0];
     const size_t ne11 = src1->ne[1];
-    const int bits = ggml_bitnet_get_type_bits(src0->type);
+    const int bits = ggml_nana_get_type_bits(src0->type);
 
-    size_t wsize = ne10 * ne11 * 15 * sizeof(int8_t) + 1 * ne11 * 2 * sizeof(bitnet_float_type);
-    if (sizeof(bitnet_float_type) == 2) {
-        wsize += std::max(ne10, ne01) * ne11 * sizeof(bitnet_float_type);
+    size_t wsize = ne10 * ne11 * 15 * sizeof(int8_t) + 1 * ne11 * 2 * sizeof(nana_float_type);
+    if (sizeof(nana_float_type) == 2) {
+        wsize += std::max(ne10, ne01) * ne11 * sizeof(nana_float_type);
     }
     wsize = ((wsize - 1) / 64 + 1) * 64;
     return wsize;
 }
 
-int ggml_bitnet_get_type_bits(enum ggml_type type) {
+int ggml_nana_get_type_bits(enum ggml_type type) {
     switch (type) {
         case GGML_TYPE_TL1:
             return 2;
@@ -85,7 +85,7 @@ int ggml_bitnet_get_type_bits(enum ggml_type type) {
     }
 }
 
-void ggml_bitnet_mul_mat(const struct ggml_compute_params * params, struct ggml_tensor * dst) {
+void ggml_nana_mul_mat(const struct ggml_compute_params * params, struct ggml_tensor * dst) {
     const struct ggml_tensor * src0 = dst->src[0];
     const struct ggml_tensor * src1 = dst->src[1];
 
@@ -96,20 +96,20 @@ void ggml_bitnet_mul_mat(const struct ggml_compute_params * params, struct ggml_
 
     const int ith = params->ith;
     const int nth = params->nth;
-    const int bits = ggml_bitnet_get_type_bits(src0->type);
+    const int bits = ggml_nana_get_type_bits(src0->type);
 
-    struct bitnet_tensor_extra * extra = (struct bitnet_tensor_extra *)src0->extra;
+    struct nana_tensor_extra * extra = (struct nana_tensor_extra *)src0->extra;
     GGML_ASSERT(extra != nullptr);
 
     char * wdata = (char *)params->wdata;
-    const size_t wsize_per_thread = ggml_bitnet_mul_mat_get_wsize(src0, src1, dst);
+    const size_t wsize_per_thread = ggml_nana_mul_mat_get_wsize(src0, src1, dst);
 
     int8_t  * qlut  = (int8_t  *)(wdata);
-    bitnet_float_type * lut_scales = (bitnet_float_type *)(qlut + ne10 * ne11 * 15);
-    bitnet_float_type * lut_biases = (bitnet_float_type *)(lut_scales + ne11);
+    nana_float_type * lut_scales = (nana_float_type *)(qlut + ne10 * ne11 * 15);
+    nana_float_type * lut_biases = (nana_float_type *)(lut_scales + ne11);
 
     if (ith == 0) {
-        ggml_bitnet_mul_mat_task_init(
+        ggml_nana_mul_mat_task_init(
             (void *)((char *)src1->data),
             (void *)qlut,
             (void *)lut_scales,
@@ -122,7 +122,7 @@ void ggml_bitnet_mul_mat(const struct ggml_compute_params * params, struct ggml_
         ggml_barrier(params->threadpool);
     }
 
-    ggml_bitnet_mul_mat_task_compute(
+    ggml_nana_mul_mat_task_compute(
         (void *)extra->qweights,
         (void *)extra->scales,
         (void *)qlut,
@@ -133,30 +133,30 @@ void ggml_bitnet_mul_mat(const struct ggml_compute_params * params, struct ggml_
 }
 
 #endif
-#if defined(GGML_BITNET_X86_TL2)
-void ggml_bitnet_init(void) {
+#if defined(GGML_nana_X86_TL2)
+void ggml_nana_init(void) {
     if (initialized) {
         return;
     }
     initialized = true;
 
-    if (bitnet_tensor_extras == nullptr) {
-        bitnet_tensor_extras = new bitnet_tensor_extra[GGML_BITNET_MAX_NODES];
+    if (nana_tensor_extras == nullptr) {
+        nana_tensor_extras = new nana_tensor_extra[GGML_nana_MAX_NODES];
     }
-    bitnet_tensor_extras_index = 0;
+    nana_tensor_extras_index = 0;
 }
 
-void ggml_bitnet_free(void) {
+void ggml_nana_free(void) {
     if (!initialized) {
         return;
     }
     initialized = false;
 
-    delete[] bitnet_tensor_extras;
-    bitnet_tensor_extras = nullptr;
+    delete[] nana_tensor_extras;
+    nana_tensor_extras = nullptr;
 }
 
-bool ggml_bitnet_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
+bool ggml_nana_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
     if ((is_type_supported(src0->type)) &&
         src1->type == GGML_TYPE_F32 &&
         dst->type == GGML_TYPE_F32) {
@@ -165,20 +165,20 @@ bool ggml_bitnet_can_mul_mat(const struct ggml_tensor * src0, const struct ggml_
     return false;
 }
 
-size_t ggml_bitnet_mul_mat_get_wsize(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
+size_t ggml_nana_mul_mat_get_wsize(const struct ggml_tensor * src0, const struct ggml_tensor * src1, const struct ggml_tensor * dst) {
     const size_t ne01 = src0->ne[1];
     const size_t ne10 = src1->ne[0];
     const size_t ne11 = src1->ne[1];
 
-    size_t wsize = ne10 * ne11 * 11 * sizeof(int8_t) + 2 * ne11 * 2 * sizeof(bitnet_float_type);
-    if (sizeof(bitnet_float_type) == 2) {
-        wsize += std::max(ne10, ne01) * ne11 * sizeof(bitnet_float_type);
+    size_t wsize = ne10 * ne11 * 11 * sizeof(int8_t) + 2 * ne11 * 2 * sizeof(nana_float_type);
+    if (sizeof(nana_float_type) == 2) {
+        wsize += std::max(ne10, ne01) * ne11 * sizeof(nana_float_type);
     }
     wsize = ((wsize - 1) / 64 + 1) * 64;
     return wsize;
 }
 
-int ggml_bitnet_get_type_bits(enum ggml_type type) {
+int ggml_nana_get_type_bits(enum ggml_type type) {
     switch (type) {
         case GGML_TYPE_TL2:
             return 2;

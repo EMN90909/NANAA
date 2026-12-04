@@ -42,7 +42,7 @@ if hasattr(faulthandler, 'register') and hasattr(signal, 'SIGUSR1'):
 
 NDArray: TypeAlias = 'np.ndarray[Any, Any]'
 
-ARCH = gguf.MODEL_ARCH.BITNET_25
+ARCH = gguf.MODEL_ARCH.nana_25
 
 DEFAULT_CONCURRENCY = 16
 
@@ -1148,11 +1148,11 @@ class OutputFile:
         self.gguf = gguf.GGUFWriter(fname_out, gguf.MODEL_ARCH_NAMES[ARCH], endianess=endianess)
 
     def add_meta_arch(self, params: Params) -> None:
-        name = "bitnet"
+        name = "nana"
 
         # TODO: better logic to determine model name
         if params.n_ctx == 4096:
-            name = "bitnet2b_2501"
+            name = "nana2b_2501"
         elif params.path_model is not None:
             name = str(params.path_model.parent).split('/')[-1]
 
@@ -1320,8 +1320,8 @@ class OutputFile:
 
         of = OutputFile(fname_out, endianess=endianess)
 
-        if 'bitnet' in of.gguf.arch:
-            svocab.chat_template = "{% for message in messages %}{% if loop.first %}{{ bos_token }}{% endif %}{% if message['role'] == 'user' %}{{ 'Human: ' + message['content'] + '\\n\\nBITNETAssistant: ' + eos_token }}{% elif message['role'] == 'assistant' %}{{ message['content'] + eos_token }}{% endif %}{% endfor %}"
+        if 'nana' in of.gguf.arch:
+            svocab.chat_template = "{% for message in messages %}{% if loop.first %}{{ bos_token }}{% endif %}{% if message['role'] == 'user' %}{{ 'Human: ' + message['content'] + '\\n\\nnanaAssistant: ' + eos_token }}{% elif message['role'] == 'assistant' %}{{ message['content'] + eos_token }}{% endif %}{% endfor %}"
 
         # meta data
         of.add_meta_arch(params)
@@ -1414,7 +1414,7 @@ def convert_model_names(model: LazyModel, params: Params, skip_unknown: bool) ->
 
     # HF models permut or pack some of the tensors, so we need to undo that
 
-    # if ARCH == gguf.MODEL_ARCH.LLAMA or ARCH == gguf.MODEL_ARCH.BITNET:
+    # if ARCH == gguf.MODEL_ARCH.LLAMA or ARCH == gguf.MODEL_ARCH.nana:
     #     print(tmp.keys())
     #     del tmp["output.weight"]
     # asfasfasf
