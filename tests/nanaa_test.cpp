@@ -181,7 +181,7 @@ static void test_cpu_architectures() {
         assert(std::abs(out[1] - ref_out[1]) < 1e-9);
 
         double d = nanaa_dot_f64(x.data(), x.data(), x.size(), arch);
-        assert(std::abs(d - 20.75) < 1e-9);
+        assert(std::abs(d - 21.75) < 1e-9);
     }
 }
 

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+import "sha256.noqeri"
+import "stack.noqeri"
+import "formats.noqeri"
+import "kernels.noqeri"
+
+// Entry anchor ensuring all NANAA Noqeri functions are emitted by `noqeri emit-c`.
+function nanaa_noqeri_anchor(buf: []u8, flt: []float): i32 {
+    let h: u64 = nq_fnv1a_64(buf)
+    let ok: bool = nq_leash_check(0 as usize, 1 as usize, 64 as usize)
+    let arch: i32 = nq_etch_default_arch()
+    let g: usize = nq_swarm_grain(32 as usize)
+    let v1: i32 = nq_b158_validate_buffer(buf, 4 as usize)
+    let v2: i32 = nq_nqnx_validate_header(buf)
+    let v3: i32 = nq_nqonl_validate_line(buf)
+    let d: float = nq_dot_arch_f64(flt, flt, arch)
+    let m: isize = nq_ternary_matvec_arch_f64(arch, buf, 1 as usize, 1 as usize, 1.0, flt, flt)
+    let gm: isize = nq_nqnx_gemm(flt, 1 as usize, 1 as usize, flt, 1 as usize, flt)
+    if h == (0 as u64) && !ok && g == (0 as usize) && v1 == 0 && v2 == 0 && v3 == 0 && d == 0.0 && m == (0 as isize) && gm == (0 as isize) {
+        return 1
+    }
+    return 0
+}
+
+let sbuf: [u8; 4]
+let sflt: [float; 4]
+print(nanaa_noqeri_anchor(slice(sbuf), slice(sflt)))

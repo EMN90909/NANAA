@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+module nanaa.noqeri.formats
+
+import "sha256.noqeri"
+
+// Pure Noqeri NQNX G1 header validation, b158 storage/validation, and NQONL/NQSV checks.
+
+function rd_u16(b: []u8, off: usize): u16 {
+    return (b[off] as u16) | ((b[off + (1 as usize)] as u16) << (8 as u16))
+}
+
+function rd_u32(b: []u8, off: usize): u32 {
+    return (b[off] as u32) |
+           ((b[off + (1 as usize)] as u32) << (8 as u32)) |
+           ((b[off + (2 as usize)] as u32) << (16 as u32)) |
+           ((b[off + (3 as usize)] as u32) << (24 as u32))
+}
+
+function rd_u64(b: []u8, off: usize): u64 {
+    let v: u64 = 0 as u64
+    let i: usize = 0 as usize
+    while i < (8 as usize) {
+        v = v | ((b[off + i] as u64) << ((i * (8 as usize)) as u64))
+        i = i + (1 as usize)
+    }
+    return v
+}
+
+export function nq_b158_storage_bytes(count: usize): usize {
+    return (count + (3 as usize)) / (4 as usize)
+}
+
+export function nq_b158_validate_buffer(packed: []u8, count: usize): i32 {
+    let expected: usize = nq_b158_storage_bytes(count)
+    if len(packed) != expected { return -1 }
+    if count == (0 as usize) { return 0 }
+    let rem: usize = count % (4 as usize)
+    if rem != (0 as usize) {
+        let mask: u8 = (((1 as u32) << ((rem * (2 as usize)) as u32)) - (1 as u32)) as u8
+        let last: u8 = packed[expected - (1 as usize)]
+        if (last & (~mask)) != (0 as u8) { return -1 }
+    }
+    let i: usize = 0 as usize
+    while i < count {
+        let code: u8 = (packed[i >> (2 as usize)] >> (((i & (3 as usize)) * (2 as usize)) as u8)) & (3 as u8)
+        if code == (2 as u8) { return -1 }
+        i = i + (1 as usize)
+    }
+    return 0
+}
+
+export function nq_nqnx_validate_header(buf: []u8): i32 {
+    if len(buf) < (64 as usize) { return -5 }
+    if buf[0] != (78 as u8) || buf[1] != (81 as u8) || buf[2] != (78 as u8) || buf[3] != (88 as u8) {
+        return -5
+    }
+    let ver: u16 = rd_u16(buf, 4 as usize)
+    let hdr_sz: u16 = rd_u16(buf, 6 as usize)
+    if ver != (1 as u16) || hdr_sz != (64 as u16) { return -5 }
+
+    let sec_cnt: u64 = rd_u32(buf, 20 as usize) as u64
+    let dir_off: u64 = rd_u64(buf, 24 as usize)
+    let dir_bytes: u64 = rd_u64(buf, 32 as usize)
+    let pay_off: u64 = rd_u64(buf, 40 as usize)
+    let pay_bytes: u64 = rd_u64(buf, 48 as usize)
+    let expected_hash: u64 = rd_u64(buf, 56 as usize)
+
+    if dir_off != (64 as u64) || dir_bytes != sec_cnt * (32 as u64) { return -5 }
+    if pay_off < dir_off + dir_bytes { return -5 }
+    if pay_off + pay_bytes > (len(buf) as u64) { return -5 }
+
+    // Verify FNV-1a-64 over payload
+    let h: u64 = 1469598103934665603 as u64
+    let prime: u64 = 1099511628211 as u64
+    let p: usize = pay_off as usize
+    let end: usize = (pay_off + pay_bytes) as usize
+    while p < end {
+        h = h ^ (buf[p] as u64)
+        h = h * prime
+        p = p + (1 as usize)
+    }
+    if h != expected_hash { return -5 }
+    return 0
+}
+
+export function nq_nqonl_validate_line(line: []u8): i32 {
+    if len(line) == (0 as usize) { return -1 }
+    let i: usize = 0 as usize
+    while i < len(line) {
+        let c: u8 = line[i]
+        if c == (10 as u8) || c == (13 as u8) { return -1 }
+        i = i + (1 as usize)
+    }
+    return 0
+}

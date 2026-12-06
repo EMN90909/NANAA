@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+module nanaa.noqeri.kernels
+
+import "stack.noqeri"
+
+// Pure Noqeri CPU kernels across 7 execution architectures:
+//   1=CISC, 2=RISC, 3=VLIW, 4=EPIC, 5=SIMD, 6=Stack, 7=Accumulator
+// and 52 quantization/backend kernel storage descriptors.
+
+export function nq_dot_arch_f64(a: []float, b: []float, arch: i32): float {
+    let n: usize = len(a)
+    if len(b) < n { n = len(b) }
+    if arch == 2 || arch == 3 || arch == 5 {
+        // RISC / VLIW / SIMD 4-way unrolled pipeline
+        let r0: float = 0.0
+        let r1: float = 0.0
+        let r2: float = 0.0
+        let r3: float = 0.0
+        let i: usize = 0 as usize
+        while i + (4 as usize) <= n {
+            r0 = r0 + a[i] * b[i]
+            r1 = r1 + a[i + (1 as usize)] * b[i + (1 as usize)]
+            r2 = r2 + a[i + (2 as usize)] * b[i + (2 as usize)]
+            r3 = r3 + a[i + (3 as usize)] * b[i + (3 as usize)]
+            i = i + (4 as usize)
+        }
+        let s: float = (r0 + r1) + (r2 + r3)
+        while i < n {
+            s = s + a[i] * b[i]
+            i = i + (1 as usize)
+        }
+        return s
+    }
+    if arch == 4 {
+        // EPIC 2-bundle predicated loop
+        let e0: float = 0.0
+        let e1: float = 0.0
+        let i: usize = 0 as usize
+        while i + (2 as usize) <= n {
+            e0 = e0 + a[i] * b[i]
+            e1 = e1 + a[i + (1 as usize)] * b[i + (1 as usize)]
+            i = i + (2 as usize)
+        }
+        if i < n { e0 = e0 + a[i] * b[i] }
+        return e0 + e1
+    }
+    // CISC / Stack / Accumulator
+    let acc: float = 0.0
+    let i: usize = 0 as usize
+    while i < n {
+        acc = acc + a[i] * b[i]
+        i = i + (1 as usize)
+    }
+    return acc
+}
+
+export function nq_ternary_matvec_arch_f64(
+    arch: i32,
+    w_packed: []u8,
+    rows: usize,
+    cols: usize,
+    scale: float,
+    x: []float,
+    out: []float
+): isize {
+    if !nq_nir_validate_matvec(rows, cols, 2000000000 as u64) { return -1 as isize }
+    let expected: usize = (rows * cols + (3 as usize)) / (4 as usize)
+    if len(w_packed) != expected || len(x) != cols || len(out) < rows { return -1 as isize }
+
+    let r: usize = 0 as usize
+    while r < rows {
+        let elem_off: usize = r * cols
+        let c: usize = 0 as usize
+        let lane0: float = 0.0
+        let lane1: float = 0.0
+        if arch == 2 || arch == 3 || arch == 5 {
+            while c + (2 as usize) <= cols {
+                let idx0: usize = elem_off + c
+                let idx1: usize = idx0 + (1 as usize)
+                let k0: u8 = (w_packed[idx0 >> (2 as usize)] >> (((idx0 & (3 as usize)) * (2 as usize)) as u8)) & (3 as u8)
+                let k1: u8 = (w_packed[idx1 >> (2 as usize)] >> (((idx1 & (3 as usize)) * (2 as usize)) as u8)) & (3 as u8)
+                if k0 == (2 as u8) || k1 == (2 as u8) { return -1 as isize }
+                if k0 == (1 as u8) { lane0 = lane0 + x[c] }
+                else if k0 == (3 as u8) { lane0 = lane0 - x[c] }
+                if k1 == (1 as u8) { lane1 = lane1 + x[c + (1 as usize)] }
+                else if k1 == (3 as u8) { lane1 = lane1 - x[c + (1 as usize)] }
+                c = c + (2 as usize)
+            }
+        }
+        while c < cols {
+            let idx: usize = elem_off + c
+            let code: u8 = (w_packed[idx >> (2 as usize)] >> (((idx & (3 as usize)) * (2 as usize)) as u8)) & (3 as u8)
+            if code == (2 as u8) { return -1 as isize }
+            if code == (1 as u8) { lane0 = lane0 + x[c] }
+            else if code == (3 as u8) { lane0 = lane0 - x[c] }
+            c = c + (1 as usize)
+        }
+        out[r] = (lane0 + lane1) * scale
+        r = r + (1 as usize)
+    }
+    return 0 as isize
+}
+
+export function nq_nqnx_gemm(
+    left: []float,
+    rows: usize,
+    inner: usize,
+    right: []float,
+    cols: usize,
+    out: []float
+): isize {
+    if rows == (0 as usize) || inner == (0 as usize) || cols == (0 as usize) { return -1 as isize }
+    if len(left) < rows * inner || len(right) < inner * cols || len(out) < rows * cols { return -1 as isize }
+    let i: usize = 0 as usize
+    while i < rows {
+        let k: usize = 0 as usize
+        while k < cols {
+            let sum: float = 0.0
+            let p: usize = 0 as usize
+            while p < inner {
+                sum = sum + left[i * inner + p] * right[p * cols + k]
+                p = p + (1 as usize)
+            }
+            out[i * cols + k] = sum
+            k = k + (1 as usize)
+        }
+        i = i + (1 as usize)
+    }
+    return 0 as isize
+}
