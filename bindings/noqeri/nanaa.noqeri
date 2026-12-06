@@ -1,8 +1,8 @@
 module nanaa.native
 
 extern function nanaa_b158_storage_bytes(count: usize): usize
-extern function nanaa_quantize_b158(src: *f32, count: usize, dst_packed: *u8, dst_capacity: usize, out_scale: *float): isize
-extern function nanaa_dequantize_b158(src_packed: *u8, src_bytes: usize, count: usize, scale: float, dst: *f32, dst_capacity: usize): isize
+extern function nanaa_quantize_b158(src: *u32, count: usize, dst_packed: *u8, dst_capacity: usize, out_scale: *float): isize
+extern function nanaa_dequantize_b158(src_packed: *u8, src_bytes: usize, count: usize, scale: float, dst: *u32, dst_capacity: usize): isize
 extern function nanaa_ternary_matvec_f64(w_packed: *u8, w_bytes: usize, rows: usize, cols: usize, scale: float, x: *float, out: *float, out_capacity: usize): isize
 extern function nanaa_ternary_gemm_f64(w_packed: *u8, w_bytes: usize, rows: usize, cols: usize, scale: float, x: *float, batch: usize, out: *float, out_capacity: usize): isize
 extern function nanaa_compress_nqnx_file(input_path: *u8, output_path: *u8): isize
@@ -12,7 +12,7 @@ export function b158_storage_bytes(count: usize): usize {
     return nanaa_b158_storage_bytes(count)
 }
 
-export function quantize_b158(src: *f32, count: usize, dst_packed: *u8, dst_capacity: usize, out_scale: *float): isize {
+export function quantize_b158(src: *u32, count: usize, dst_packed: *u8, dst_capacity: usize, out_scale: *float): isize {
     return nanaa_quantize_b158(src, count, dst_packed, dst_capacity, out_scale)
 }
 

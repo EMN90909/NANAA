@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+module nanaa.include.kernels
+
+// Noqeri public interface declarations for NANAA CPU architectures and 52 kernels
+// (mirrors include/nanaa_kernels.h).
+
+export function ARCH_AUTO(): i32 { return 0 }
+export function ARCH_CISC(): i32 { return 1 }
+export function ARCH_RISC(): i32 { return 2 }
+export function ARCH_VLIW(): i32 { return 3 }
+export function ARCH_EPIC(): i32 { return 4 }
+export function ARCH_SIMD(): i32 { return 5 }
+export function ARCH_STACK(): i32 { return 6 }
+export function ARCH_ACCUMULATOR(): i32 { return 7 }
+
+extern function nanaa_set_cpu_arch(arch: i32): void
+extern function nanaa_get_cpu_arch(): i32
+extern function nanaa_kernel_storage_bytes(kind: i32, count: usize): usize
+extern function nanaa_ternary_matvec_arch_f64(
+    arch: i32, w_packed: *u8, w_bytes: usize, rows: usize, cols: usize,
+    scale: float, x: *float, out: *float, out_capacity: usize
+): isize
+extern function nanaa_kernel_matvec(
+    kind: i32, arch: i32, w_packed: *u8, w_bytes: usize, rows: usize, cols: usize,
+    x: *float, out: *float, out_capacity: usize
+): isize

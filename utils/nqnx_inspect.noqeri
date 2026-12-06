@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+module nanaa.utils.inspect
+
+// Pure Noqeri inspection utilities for NQNX G1, NQONL, NQSV, and NQSVB001.
+
+export function is_nqnx_magic(b: []u8): bool {
+    if len(b) < (4 as usize) { return false }
+    return b[0] == (78 as u8) && b[1] == (81 as u8) && b[2] == (78 as u8) && b[3] == (88 as u8)
+}
+
+export function is_nqsvb_magic(b: []u8): bool {
+    if len(b) < (8 as usize) { return false }
+    // "NQSVB001"
+    return b[0] == (78 as u8) && b[1] == (81 as u8) && b[2] == (83 as u8) && b[3] == (86 as u8) &&
+           b[4] == (66 as u8) && b[5] == (48 as u8) && b[6] == (48 as u8) && b[7] == (49 as u8)
+}

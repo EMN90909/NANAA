@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+module nanaa.utils.b158
+
+// Pure Noqeri utilities for BitNet 1.58-bit (b158) ternary weights {-1, 0, +1}.
+
+export function b158_packed_bytes(count: usize): usize {
+    return (count + (3 as usize)) / (4 as usize)
+}
+
+export function b158_compression_ratio_vs_f32(count: usize): float {
+    if count == (0 as usize) { return 1.0 }
+    let f32_bytes: float = (count * (4 as usize)) as float
+    let b158_bytes: float = b158_packed_bytes(count) as float
+    return f32_bytes / b158_bytes
+}
+
+export function b158_decode_code(code: u8): int {
+    if code == (1 as u8) { return 1 }
+    if code == (3 as u8) { return -1 }
+    return 0
+}

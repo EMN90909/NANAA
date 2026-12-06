@@ -10,6 +10,8 @@
 
 extern int nanaa_noqeri_validate_nqnx_header(const uint8_t* buf, size_t len);
 extern int nanaa_noqeri_validate_nqonl_line(const uint8_t* line, size_t len);
+extern int nanaa_noqeri_validate_nqsvb(const uint8_t* buf, size_t len);
+extern intptr_t nanaa_noqeri_count_nqsv_rows(const uint8_t* buf, size_t len);
 
 static int is_dir(const char* p) {
     struct stat st;
@@ -150,25 +152,28 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (strcmp(cmd, "parse-nqsvb") == 0 && argc >= 3) {
+        size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
+        if (!raw) return 2;
+        if (nanaa_noqeri_validate_nqsvb(raw, len) != 0) { free(raw); fprintf(stderr, "invalid NQSVB001 file\n"); return 2; }
+        uint32_t slen = (uint32_t)raw[8]|((uint32_t)raw[9]<<8)|((uint32_t)raw[10]<<16)|((uint32_t)raw[11]<<24);
+        printf("Valid NQSVB001: schema=%u bytes, total=%zu bytes\n", slen, len);
+        free(raw);
+        return 0;
+    }
+
     if (strcmp(cmd, "parse-nqsv") == 0 && argc >= 3) {
         size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
         if (!raw) return 2;
-        size_t rows = 0, cols = 0;
-        const char* cur = (const char*)raw, *end = cur + len;
-        while (cur < end) {
-            const char* nl = (const char*)memchr(cur, '\n', (size_t)(end - cur));
-            size_t ll = nl ? (size_t)(nl - cur) : (size_t)(end - cur);
-            if (ll > 0 && cur[ll - 1] == '\r') ll--;
-            if (ll > 0) {
-                if (rows == 0) {
-                    const char* p = cur, *le = cur + ll;
-                    while (p < le) { while (p < le && *p == ' ') p++; if (p < le) { cols++; while (p < le && *p != ' ') p++; } }
-                }
-                rows++;
-            }
-            cur = nl ? nl + 1 : end;
+        intptr_t rows = nanaa_noqeri_count_nqsv_rows(raw, len);
+        if (rows < 0) { free(raw); fprintf(stderr, "invalid NQSV file\n"); return 2; }
+        size_t cols = 0;
+        const char* p = (const char*)raw, *end = p + len;
+        while (p < end && *p != '\n' && *p != '\r') {
+            while (p < end && *p == ' ') p++;
+            if (p < end && *p != '\n' && *p != '\r') { cols++; while (p < end && *p != ' ' && *p != '\n' && *p != '\r') p++; }
         }
-        printf("Valid NQSV: %zu columns, %zu rows\n", cols, rows > 0 ? rows - 1 : 0);
+        printf("Valid NQSV: %zu columns, %ld rows\n", cols, rows > 0 ? (long)(rows - 1) : 0L);
         free(raw);
         return 0;
     }

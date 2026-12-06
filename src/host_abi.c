@@ -16,6 +16,8 @@ extern uint64_t nq_fnv1a_64(uint64_t data_slice);
 extern uint64_t nq_b158_validate_buffer(uint64_t packed_slice, uint64_t count);
 extern uint64_t nq_nqnx_validate_header(uint64_t buf_slice);
 extern uint64_t nq_nqonl_validate_line(uint64_t line_slice);
+extern uint64_t nq_nqsvb_validate_header(uint64_t buf_slice);
+extern uint64_t nq_nqsv_count_rows(uint64_t buf_slice);
 extern uint64_t nq_dot_arch_f64(uint64_t a_slice, uint64_t b_slice, uint64_t arch);
 extern uint64_t nq_ternary_matvec_arch_f64(
     uint64_t arch, uint64_t w_slice, uint64_t rows, uint64_t cols,
@@ -62,6 +64,16 @@ int nanaa_noqeri_validate_b158(const uint8_t* packed, size_t bytes, size_t count
 int nanaa_noqeri_validate_nqonl_line(const uint8_t* line, size_t len) {
     uint64_t d[2];
     return (int)(int64_t)nq_nqonl_validate_line(mk_slice(d, line, len));
+}
+
+int nanaa_noqeri_validate_nqsvb(const uint8_t* buf, size_t len) {
+    uint64_t d[2];
+    return (int)(int64_t)nq_nqsvb_validate_header(mk_slice(d, buf, len));
+}
+
+intptr_t nanaa_noqeri_count_nqsv_rows(const uint8_t* buf, size_t len) {
+    uint64_t d[2];
+    return (intptr_t)(int64_t)nq_nqsv_count_rows(mk_slice(d, buf, len));
 }
 
 double nanaa_noqeri_dot_f64(const double* a, const double* b, size_t n, int arch) {

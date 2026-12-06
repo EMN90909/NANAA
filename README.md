@@ -15,7 +15,9 @@
 
 ---
 
-## Noqeri Tech Stack Integration
+## Built from BitNet + Noqeri Tech Stack
+
+**NANAA** was built from BitNet and re-engineered on Noqeri's native compute and compiler stack:
 
 - **Leash**: 64-byte aligned bounded arena memory ownership (`LeashArena`).
 - **NIR**: Validated compute kernel dispatch descriptors (`NirComputeNode`).
@@ -23,6 +25,20 @@
 - **Swarm**: Bounded multi-threaded parallel-for row and tile execution (`swarm_parallel_for`).
 - **Loom**: Deterministic binary embedding and release linking descriptors.
 - **Spark**: Noqeri GPU compute kernel descriptors (`gpu/src/spark_kernels.noqeri`) and host bridge (`gpu/src/nanaa_gpu.noqeri`).
+
+---
+
+## Charlotte Model Performance (BitNet/FP32 Baseline vs NANAA Noqeri `b158`)
+
+Measured via [benchmarks/bench_charlotte.py](benchmarks/bench_charlotte.py) on the `charlotte-1M` models:
+
+| Benchmark | Baseline (FP32 / NumPy) | NANAA (Noqeri `b158`) | Improvement |
+|---|---|---|---|
+| **Charlotte Classifier Size** | 2,964 bytes | **610 bytes** | **4.86× smaller** |
+| **Charlotte Classifier Latency** | 0.0502 ms | **0.0504 ms** | Parity (within noise) |
+| **Charlotte LLM (16 tokens, Python Bridge)** | 98.258 ms (162.8 tok/s) | **48.705 ms (328.5 tok/s)** | **2.02× faster** |
+| **Charlotte LLM (16 tokens, Native Noqeri)** | 98.258 ms (162.8 tok/s) | **15.964 ms (1,002.2 tok/s)** | **6.15× faster** |
+| **Clean Build Time (`-O3`)** | 15,834 ms (C++) | **5,310 ms (Noqeri + C11)** | **2.98× faster compile** |
 
 ---
 
