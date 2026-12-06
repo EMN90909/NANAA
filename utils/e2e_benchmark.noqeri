@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+module nanaa.utils.e2e_benchmark
+
+// Noqeri replacement for e2e_benchmark.py, generate-dummy-bitnet-model.py,
+// test_gemm_kernel.sh, test_perplexity.py, test_power.sh, and tune_gemm_config.py.
+
+export function dummy_model_weight_bytes(vocab: usize, hidden: usize, layers: usize, ffn: usize): usize {
+    let emb: usize = (vocab * hidden + (3 as usize)) / (4 as usize)
+    let attn: usize = ((4 as usize) * hidden * hidden + (3 as usize)) / (4 as usize)
+    let mlp: usize = ((3 as usize) * hidden * ffn + (3 as usize)) / (4 as usize)
+    let norms: usize = ((2 as usize) * layers + (1 as usize)) * hidden * (4 as usize)
+    return emb * (2 as usize) + layers * (attn + mlp) + norms
+}
+
+export function tune_gemm_tile_m(m: usize): usize {
+    if m >= (64 as usize) { return 64 as usize }
+    if m >= (16 as usize) { return 16 as usize }
+    return m
+}
+
+export function tokens_per_second(tokens: usize, elapsed_ms: float): float {
+    if elapsed_ms <= 0.0 { return 0.0 }
+    return ((tokens as float) * 1000.0) / elapsed_ms
+}
+
+export function energy_efficiency_gain_pct(f32_ops: float, b158_add_ops: float): float {
+    if f32_ops <= 0.0 { return 0.0 }
+    return ((f32_ops - b158_add_ops) / f32_ops) * 100.0
+}

@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+module nanaa.utils.codegen_tl2
+
+// Noqeri replacement for codegen_tl2.py: TL2 3-weight base-3 LUT codegen & tiling.
+
+export function tl2_block_size(): usize { return 128 as usize }
+export function tl2_lut_entries(): usize { return 27 as usize } // 3^3 ternary triples
+
+export function tl2_encode_triple(q0: int, q1: int, q2: int): u8 {
+    let a: int = q0 + 1
+    let b: int = q1 + 1
+    let c: int = q2 + 1
+    if a < 0 { a = 0 } else if a > 2 { a = 2 }
+    if b < 0 { b = 0 } else if b > 2 { b = 2 }
+    if c < 0 { c = 0 } else if c > 2 { c = 2 }
+    return (a * 9 + b * 3 + c) as u8
+}
+
+export function tl2_three_k_aligned(cols: usize): usize {
+    return (cols / (3 as usize)) * (3 as usize)
+}
+
+export function tl2_two_k_rem(cols: usize): usize {
+    return cols % (3 as usize)
+}

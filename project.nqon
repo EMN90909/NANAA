@@ -5,3 +5,9 @@ entry = src/nanaa_core.noqeri
 profile = library
 target = x86_64-unknown-none
 registry = "https://github.com/EMN90909/noqeri-registry"
+
+dependencies {
+    nqonl = "0.3.0"
+    nqsv = "0.1.1"
+    nqnx = "0.3.0"
+}

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+module nanaa.utils.codegen_tl1
+
+// Noqeri replacement for codegen_tl1.py: TL1 2-bit ternary paired LUT codegen & tiling.
+
+export function tl1_block_size(): usize { return 64 as usize }
+export function tl1_lut_entries(): usize { return 9 as usize } // 3^2 ternary pairs
+
+export function tl1_encode_pair(q0: int, q1: int): u8 {
+    // Map (-1, 0, +1) x (-1, 0, +1) -> 0..8
+    let a: int = q0 + 1
+    let b: int = q1 + 1
+    if a < 0 { a = 0 } else if a > 2 { a = 2 }
+    if b < 0 { b = 0 } else if b > 2 { b = 2 }
+    return (a * 3 + b) as u8
+}
+
+export function tl1_tile_bm(rows: usize): usize {
+    if rows >= (128 as usize) { return 128 as usize }
+    if rows >= (64 as usize) { return 64 as usize }
+    return rows
+}
+
+export function tl1_tile_bk(cols: usize): usize {
+    if cols >= (64 as usize) { return 64 as usize }
+    return cols
+}

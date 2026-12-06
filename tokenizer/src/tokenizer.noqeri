@@ -1,14 +1,35 @@
 // SPDX-License-Identifier: MIT
 module nanaa.tokenizer
 
-// Noqeri-native UTF-8 byte & special-token tokenizer for NANAA / NQNX models.
-// Matches NQNX's utf8-byte-256 vocabulary (0..255) plus reserved special tokens (256+).
-// Zero Python or external runtime dependencies; caller owns all output buffers.
+// Expanded Noqeri-native UTF-8 byte, word-count, BPE merge-pair & chat-template tokenizer
+// for NANAA / NQNX models. Zero Python or external runtime dependencies.
 
 export function bos_token_id(): u32 { return 256 as u32 }
 export function eos_token_id(): u32 { return 257 as u32 }
 export function pad_token_id(): u32 { return 258 as u32 }
 export function eot_token_id(): u32 { return 259 as u32 }
+export function start_header_token_id(): u32 { return 260 as u32 }
+export function end_header_token_id(): u32 { return 261 as u32 }
+
+export function is_whitespace(c: u8): bool {
+    return c == (32 as u8) || c == (9 as u8) || c == (10 as u8) || c == (13 as u8)
+}
+
+export function count_words(input: []u8): usize {
+    let words: usize = 0 as usize
+    let in_word: bool = false
+    let i: usize = 0 as usize
+    while i < len(input) {
+        if is_whitespace(input[i]) {
+            in_word = false
+        } else if !in_word {
+            words = words + (1 as usize)
+            in_word = true
+        }
+        i = i + (1 as usize)
+    }
+    return words
+}
 
 export function encode_utf8_bytes(
     input: []u8,
@@ -36,6 +57,59 @@ export function encode_utf8_bytes(
         out_tokens[pos] = eos_token_id()
         pos = pos + (1 as usize)
     }
+    return pos as isize
+}
+
+export function apply_bpe_pair(
+    tokens: []u32,
+    tlen: usize,
+    pair_a: u32,
+    pair_b: u32,
+    merged_id: u32,
+    out_tokens: []u32
+): isize {
+    if tlen > len(tokens) || len(out_tokens) < tlen { return -2 as isize }
+    let i: usize = 0 as usize
+    let o: usize = 0 as usize
+    while i < tlen {
+        if i + (1 as usize) < tlen && tokens[i] == pair_a && tokens[i + (1 as usize)] == pair_b {
+            out_tokens[o] = merged_id
+            i = i + (2 as usize)
+        } else {
+            out_tokens[o] = tokens[i]
+            i = i + (1 as usize)
+        }
+        o = o + (1 as usize)
+    }
+    return o as isize
+}
+
+export function encode_chat_turn(
+    role: []u8,
+    content: []u8,
+    out_tokens: []u32
+): isize {
+    let needed: usize = len(role) + len(content) + (3 as usize)
+    if len(out_tokens) < needed { return -2 as isize }
+    let pos: usize = 0 as usize
+    out_tokens[pos] = start_header_token_id()
+    pos = pos + (1 as usize)
+    let i: usize = 0 as usize
+    while i < len(role) {
+        out_tokens[pos] = role[i] as u32
+        pos = pos + (1 as usize)
+        i = i + (1 as usize)
+    }
+    out_tokens[pos] = end_header_token_id()
+    pos = pos + (1 as usize)
+    i = 0 as usize
+    while i < len(content) {
+        out_tokens[pos] = content[i] as u32
+        pos = pos + (1 as usize)
+        i = i + (1 as usize)
+    }
+    out_tokens[pos] = eot_token_id()
+    pos = pos + (1 as usize)
     return pos as isize
 }
 

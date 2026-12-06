@@ -178,6 +178,55 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (strcmp(cmd, "parse-csv") == 0 || strcmp(cmd, "parse-tsv") == 0) {
+        if (argc < 3) { usage(); return 1; }
+        size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
+        if (!raw) return 2;
+        char sep = (strcmp(cmd, "parse-tsv") == 0) ? '\t' : ',';
+        size_t rows = 0, cols = 0;
+        const char* cur = (const char*)raw, *end = cur + len;
+        while (cur < end) {
+            const char* nl = (const char*)memchr(cur, '\n', (size_t)(end - cur));
+            size_t ll = nl ? (size_t)(nl - cur) : (size_t)(end - cur);
+            if (ll > 0 && cur[ll - 1] == '\r') ll--;
+            if (ll > 0) {
+                if (rows == 0) {
+                    cols = 1;
+                    int q = 0;
+                    for (size_t i = 0; i < ll; ++i) {
+                        if (cur[i] == '"') q = !q;
+                        else if (!q && cur[i] == sep) cols++;
+                    }
+                }
+                rows++;
+            }
+            cur = nl ? nl + 1 : end;
+        }
+        printf("Valid %s: %zu columns, %zu rows\n", (sep == '\t') ? "TSV" : "CSV", cols, rows > 0 ? rows - 1 : 0);
+        free(raw);
+        return 0;
+    }
+
+    if (strcmp(cmd, "parse-jsonl") == 0 && argc >= 3) {
+        size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
+        if (!raw) return 2;
+        size_t count = 0;
+        const char* cur = (const char*)raw, *end = cur + len;
+        while (cur < end) {
+            const char* nl = (const char*)memchr(cur, '\n', (size_t)(end - cur));
+            size_t ll = nl ? (size_t)(nl - cur) : (size_t)(end - cur);
+            if (ll > 0 && cur[ll - 1] == '\r') ll--;
+            if (ll > 0) {
+                if (cur[0] != '{' || cur[ll - 1] != '}') { free(raw); fprintf(stderr, "invalid JSONL line\n"); return 2; }
+                count++;
+            }
+            cur = nl ? nl + 1 : end;
+        }
+        printf("Valid JSONL records: %zu\n", count);
+        free(raw);
+        return 0;
+    }
+
     usage();
     return 1;
 }

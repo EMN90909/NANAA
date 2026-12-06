@@ -1,13 +1,11 @@
 cmake_minimum_required(VERSION 3.14)
-project("nanaa" C CXX)
+project("nanaa" C)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if (NOT XCODE AND NOT MSVC AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -15,7 +13,6 @@ set(THREADS_PREFER_PTHREAD_FLAG ON)
 
 find_package(Threads REQUIRED)
 
-# Locate Noqeri compiler to emit C11 from src/nanaa_core.noqeri
 find_program(NOQERI_COMPILER NAMES noqeri HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../Noqeri/build" REQUIRED)
 set(NANAA_NOQERI_C "${CMAKE_CURRENT_BINARY_DIR}/nanaa_noqeri.c")
 
@@ -58,10 +55,6 @@ set_target_properties(nanaa_cli PROPERTIES OUTPUT_NAME nanaa)
 target_link_libraries(nanaa_cli PRIVATE nanaa_static m ${CMAKE_DL_LIBS} Threads::Threads)
 
 enable_testing()
-add_executable(nanaa_test tests/nanaa_test.cpp)
-target_link_libraries(nanaa_test PRIVATE nanaa_static)
-add_test(NAME nanaa_test COMMAND nanaa_test)
-
-add_executable(noqeri_parity_test tests/noqeri_parity_test.cpp)
-target_link_libraries(noqeri_parity_test PRIVATE nanaa_static)
-add_test(NAME noqeri_parity_test COMMAND noqeri_parity_test)
+add_executable(nanaa_c_test tests/nanaa_c_test.c)
+target_link_libraries(nanaa_c_test PRIVATE nanaa_static)
+add_test(NAME nanaa_c_test COMMAND nanaa_c_test)
