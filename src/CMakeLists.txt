@@ -1,6 +1,5 @@
-set(GGML_HEADERS_nana ../include/ggml-nana.h)
-set(GGML_SOURCES_nana ggml-nana-mad.cpp)
-set(GGML_SOURCES_nana ggml-nana-lut.cpp)
+set(GGML_HEADERS_nana ../include/ggml-bitnet.h)
+set(GGML_SOURCES_nana ggml-bitnet-mad.cpp ggml-bitnet-lut.cpp)
 
 include_directories(3rdparty/llama.cpp/ggml/include)
 

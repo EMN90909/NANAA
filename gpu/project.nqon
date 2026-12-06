@@ -1,0 +1,6 @@
+name = nanaa_gpu
+version = "0.1.0"
+edition = "2026"
+entry = src/nanaa_gpu.noqeri
+profile = compute
+target = x86_64-unknown-none

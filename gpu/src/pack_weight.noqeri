@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+module nanaa.gpu.pack_weight
+
+// Pure Noqeri BitNet 1.58-bit (b158) ternary packing and unpacking.
+// Layout: 4 ternary weights {-1, 0, +1} per byte, LSB-first:
+//   0b00 (0) ->  0
+//   0b01 (1) -> +1
+//   0b11 (3) -> -1
+//   0b10 (2) -> reserved/noncanonical
+
+export function b158_storage_bytes(count: usize): usize {
+    return (count + (3 as usize)) / (4 as usize)
+}
+
+export function decode_b158_code(code: u8): int {
+    if code == (1 as u8) { return 1 }
+    if code == (3 as u8) { return -1 }
+    return 0
+}
+
+export function encode_b158_ternary(q: int): u8 {
+    if q >= 1 { return 1 as u8 }
+    if q <= -1 { return 3 as u8 }
+    return 0 as u8
+}
+
+export function unpack_b158_element(packed: []u8, index: usize): int {
+    let byte_idx: usize = index / (4 as usize)
+    if byte_idx >= len(packed) { return 0 }
+    let shift: u8 = ((index % (4 as usize)) * (2 as usize)) as u8
+    let code: u8 = (packed[byte_idx] >> shift) & (3 as u8)
+    return decode_b158_code(code)
+}

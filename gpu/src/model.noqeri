@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+module nanaa.gpu.model
+
+// Noqeri-native transformer config and layer shape validation for NQNX/NANAA models.
+
+record TransformerConfig {
+    vocab: usize
+    hidden: usize
+    heads: usize
+    layers: usize
+    ffn: usize
+    context: usize
+    epsilon: float
+    rope_theta: float
+}
+
+export function validate_config(cfg: TransformerConfig): bool {
+    if cfg.vocab == (0 as usize) || cfg.hidden == (0 as usize) { return false }
+    if cfg.heads == (0 as usize) || (cfg.hidden % cfg.heads) != (0 as usize) { return false }
+    let head_dim: usize = cfg.hidden / cfg.heads
+    if (head_dim % (2 as usize)) != (0 as usize) { return false }
+    if cfg.layers == (0 as usize) || cfg.ffn == (0 as usize) || cfg.context == (0 as usize) { return false }
+    if cfg.epsilon <= 0.0 || cfg.rope_theta <= 1.0 { return false }
+    return true
+}
+
+export function kv_cache_bytes(cfg: TransformerConfig): usize {
+    return (2 as usize) * cfg.layers * cfg.context * cfg.hidden * (4 as usize)
+}

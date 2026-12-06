@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+module nanaa.tokenizer
+
+// Noqeri-native UTF-8 byte & special-token tokenizer for NANAA / NQNX models.
+// Matches NQNX's utf8-byte-256 vocabulary (0..255) plus reserved special tokens (256+).
+// Zero Python or external runtime dependencies; caller owns all output buffers.
+
+export function bos_token_id(): u32 { return 256 as u32 }
+export function eos_token_id(): u32 { return 257 as u32 }
+export function pad_token_id(): u32 { return 258 as u32 }
+export function eot_token_id(): u32 { return 259 as u32 }
+
+export function encode_utf8_bytes(
+    input: []u8,
+    add_bos: bool,
+    add_eos: bool,
+    out_tokens: []u32
+): isize {
+    let needed: usize = len(input)
+    if add_bos { needed = needed + (1 as usize) }
+    if add_eos { needed = needed + (1 as usize) }
+    if len(out_tokens) < needed { return -2 as isize }
+
+    let pos: usize = 0 as usize
+    if add_bos {
+        out_tokens[pos] = bos_token_id()
+        pos = pos + (1 as usize)
+    }
+    let i: usize = 0 as usize
+    while i < len(input) {
+        out_tokens[pos] = input[i] as u32
+        pos = pos + (1 as usize)
+        i = i + (1 as usize)
+    }
+    if add_eos {
+        out_tokens[pos] = eos_token_id()
+        pos = pos + (1 as usize)
+    }
+    return pos as isize
+}
+
+export function decode_utf8_bytes(
+    tokens: []u32,
+    skip_special: bool,
+    out_bytes: []u8
+): isize {
+    let pos: usize = 0 as usize
+    let i: usize = 0 as usize
+    while i < len(tokens) {
+        let tok: u32 = tokens[i]
+        if tok < (256 as u32) {
+            if pos >= len(out_bytes) { return -2 as isize }
+            out_bytes[pos] = tok as u8
+            pos = pos + (1 as usize)
+        } else if !skip_special {
+            return -1 as isize
+        }
+        i = i + (1 as usize)
+    }
+    return pos as isize
+}

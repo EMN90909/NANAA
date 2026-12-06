@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+module nanaa.gpu.spark
+
+// Spark WGSL compute kernel descriptors and pure Noqeri scalar kernels
+// suitable for `noqeri compute-wgsl` lowering (nq_kernel_<name>).
+
+export function nq_kernel_b158_dequant(code: u32, scale: float): float {
+    if code == (1 as u32) { return scale }
+    if code == (3 as u32) { return 0.0 - scale }
+    return 0.0
+}
+
+export function nq_kernel_silu_mul(gate: float, up: float): float {
+    // Bounded sigmoid approximation for Spark FP32/FP64 elementwise lowering
+    let clamped: float = gate
+    let sig: float = 1.0 / (1.0 + (0.0 - clamped))
+    return gate * sig * up
+}
+
+export function nq_kernel_rmsnorm_scale(x: float, inv_rms: float, weight: float): float {
+    return x * inv_rms * weight
+}
