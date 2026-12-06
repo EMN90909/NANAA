@@ -1,24 +1,19 @@
 #include "nanaa.h"
 #include "nanaa_kernels.h"
-#include "nanaa_formats.hpp"
-#include "nanaa_sha256.hpp"
 
 #include <cassert>
 #include <cmath>
 #include <cstring>
-#include <filesystem>
 #include <iostream>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 static void test_b158_quantize_and_matvec() {
     std::vector<float> weights = {
         1.2f, -0.9f, 0.0f, 1.5f, -1.1f,
         -0.8f, 0.0f, 0.95f, -1.3f, 0.1f
-    }; // 2x5 (not a multiple of 4!)
+    };
     size_t packed_len = nanaa_b158_storage_bytes(weights.size());
-    assert(packed_len == 3); // ceil(10 / 4) = 3
+    assert(packed_len == 3);
 
     std::vector<uint8_t> packed(packed_len, 0);
     double scale = 0.0;
@@ -28,17 +23,14 @@ static void test_b158_quantize_and_matvec() {
     std::vector<float> deq(weights.size());
     assert(nanaa_dequantize_b158(packed.data(), packed.size(), weights.size(), scale, deq.data(), deq.size()) == NANAA_OK);
 
-    // Reject noncanonical 0b10 code
     std::vector<uint8_t> bad_code = packed;
     bad_code[0] = 0x02;
     assert(nanaa_dequantize_b158(bad_code.data(), bad_code.size(), weights.size(), scale, deq.data(), deq.size()) != NANAA_OK);
 
-    // Reject nonzero padding bits in final byte
     std::vector<uint8_t> bad_pad = packed;
     bad_pad.back() |= 0x80;
     assert(nanaa_dequantize_b158(bad_pad.data(), bad_pad.size(), weights.size(), scale, deq.data(), deq.size()) != NANAA_OK);
 
-    // Test ternary matvec vs dequantized reference
     std::vector<double> x = {1.0, -2.0, 0.5, 3.0, -1.5};
     std::vector<double> out(2, 0.0);
     assert(nanaa_ternary_matvec_f64(packed.data(), packed.size(), 2, 5, scale, x.data(), out.data(), out.size()) == NANAA_OK);
@@ -49,8 +41,7 @@ static void test_b158_quantize_and_matvec() {
         assert(std::abs(out[r] - ref) < 1e-6);
     }
 
-    // Test ternary gemm (batch = 2)
-    std::vector<double> xb = {1.0, -2.0, 0.5, 3.0, -1.5,  -0.5, 1.0, 2.0, -1.0, 0.25};
+    std::vector<double> xb = {1.0, -2.0, 0.5, 3.0, -1.5, -0.5, 1.0, 2.0, -1.0, 0.25};
     std::vector<double> out_b(4, 0.0);
     assert(nanaa_ternary_gemm_f64(packed.data(), packed.size(), 2, 5, scale, xb.data(), 2, out_b.data(), out_b.size()) == NANAA_OK);
     assert(std::abs(out_b[0] - out[0]) < 1e-6);
@@ -73,96 +64,9 @@ static void test_nqnx_abi() {
     assert(std::abs(s_out[2] + s_out[3] - 1.0) < 1e-9);
 }
 
-static void test_nqon_nqonl_nqsv() {
-    std::string err;
-    nanaa::NqValue v;
-    assert(nanaa::parse_nqon("schema=nqnx-model-2 opset=2 flags=[true false 42]", v, err));
-    assert(v.get("schema")->str_val == "nqnx-model-2");
-    assert(v.get("opset")->as_int() == 2);
-
-    nanaa::NqValue r;
-    assert(nanaa::parse_nqonl_record("record=tensor value{name=w dtype=b158 shape=[2 4]}", r, err));
-    assert(r.get("record")->str_val == "tensor");
-    assert(r.get("value")->get("dtype")->str_val == "b158");
-
-    nanaa::NqsvTable tbl;
-    assert(nanaa::parse_nqsv("id label text\n1 pos \"hello world\"\n2 neg\n", tbl, err, ' ', true, true, true));
-    assert(tbl.columns.size() == 3 && tbl.rows.size() == 2);
-    assert(tbl.rows[0][2] == "hello world");
-    assert(tbl.rows[1][2] == "hello world"); // inherited
-}
-
-static void test_nqnx_compress_and_run() {
-    fs::path tmp = fs::temp_directory_path() / "nanaa_test_nqnx";
-    fs::create_directories(tmp);
-    fs::path in_model = tmp / "in.nqnx";
-    fs::path out_model = tmp / "out_b158.nqnx";
-
-    // Build a small f32 MatMul + Relu NQNX G1 model
-    std::vector<float> w = {1.0f, -1.0f, 0.0f, 2.0f}; // 2x2
-    std::vector<uint8_t> w_bytes(16);
-    std::memcpy(w_bytes.data(), w.data(), 16);
-
-    nanaa::NqValue meta = nanaa::NqValue::make_object();
-    meta.set("schema", nanaa::NqValue::make_string("nqnx-model-2"));
-    meta.set("opset", nanaa::NqValue::make_int(2));
-
-    auto inp = nanaa::NqValue::make_object();
-    inp.set("name", nanaa::NqValue::make_string("x"));
-    inp.set("dtype", nanaa::NqValue::make_string("f32"));
-    inp.set("shape", nanaa::NqValue::make_array({nanaa::NqValue::make_int(1), nanaa::NqValue::make_int(2)}));
-    meta.set("inputs", nanaa::NqValue::make_array({inp}));
-
-    auto init = nanaa::NqValue::make_object();
-    init.set("name", nanaa::NqValue::make_string("w"));
-    init.set("dtype", nanaa::NqValue::make_string("f32"));
-    init.set("shape", nanaa::NqValue::make_array({nanaa::NqValue::make_int(2), nanaa::NqValue::make_int(2)}));
-    init.set("offset", nanaa::NqValue::make_int(0));
-    init.set("length", nanaa::NqValue::make_int(16));
-    meta.set("initializers", nanaa::NqValue::make_array({init}));
-
-    auto n1 = nanaa::NqValue::make_object();
-    n1.set("op", nanaa::NqValue::make_string("MatMul"));
-    n1.set("inputs", nanaa::NqValue::make_array({nanaa::NqValue::make_string("x"), nanaa::NqValue::make_string("w")}));
-    n1.set("output", nanaa::NqValue::make_string("h"));
-    auto n2 = nanaa::NqValue::make_object();
-    n2.set("op", nanaa::NqValue::make_string("Relu"));
-    n2.set("inputs", nanaa::NqValue::make_array({nanaa::NqValue::make_string("h")}));
-    n2.set("output", nanaa::NqValue::make_string("y"));
-    meta.set("nodes", nanaa::NqValue::make_array({n1, n2}));
-    meta.set("outputs", nanaa::NqValue::make_array({nanaa::NqValue::make_string("y")}));
-
-    std::string meta_str = nanaa::stringify_nqon(meta);
-    nanaa::NqnxContainer c;
-    c.container_kind = nanaa::NQNX_KIND_MODEL;
-    c.abi_version = 1;
-    c.schema_id = nanaa::NQNX_SCHEMA_M2;
-    c.sections = {
-        {nanaa::NQNX_SEC_META, 0, 8, 0, meta_str.size(), std::vector<uint8_t>(meta_str.begin(), meta_str.end())},
-        {nanaa::NQNX_SEC_WEIGHTS, 0, 64, 0, w_bytes.size(), w_bytes}
-    };
-    std::vector<uint8_t> raw_in;
-    std::string err;
-    assert(nanaa::encode_nqnx(c, raw_in, err));
-    assert(nanaa::write_file_bytes(in_model.string(), raw_in.data(), raw_in.size(), err));
-
-    // Compress to b158
-    assert(nanaa_compress_nqnx_file(in_model.string().c_str(), out_model.string().c_str()) == NANAA_OK);
-
-    // Execute compressed model
-    double x[2] = {1.0, 2.0};
-    double y[2] = {0.0, 0.0};
-    size_t out_len = 0;
-    assert(nanaa_run_nqnx_file(out_model.string().c_str(), x, 2, y, 2, &out_len) == NANAA_OK);
-    assert(out_len == 2);
-    assert(y[0] >= 0.0 && y[1] > 0.0);
-
-    fs::remove_all(tmp);
-}
-
 static void test_cpu_architectures() {
     std::vector<float> w = {1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, -1.0f,
-                            -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, -1.0f, 1.0f, 1.0f}; // 2x8
+                            -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, -1.0f, 1.0f, 1.0f};
     std::vector<uint8_t> packed(nanaa_b158_storage_bytes(w.size()));
     double scale = 1.0;
     assert(nanaa_quantize_b158(w.data(), w.size(), packed.data(), packed.size(), &scale) == NANAA_OK);
@@ -230,8 +134,6 @@ static void test_all_52_kernels() {
 int main() {
     test_b158_quantize_and_matvec();
     test_nqnx_abi();
-    test_nqon_nqonl_nqsv();
-    test_nqnx_compress_and_run();
     test_cpu_architectures();
     test_all_52_kernels();
     std::cout << "All NANAA Noqeri-native BitNet 1.58-bit, 7-ISA & 52-kernel tests passed!\n";

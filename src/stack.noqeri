@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-module nanaa.noqeri.stack
+module nanaa.stack
 
 // Noqeri Tech Stack contracts for NANAA: Leash, NIR, Etch, Swarm, Loom.
 

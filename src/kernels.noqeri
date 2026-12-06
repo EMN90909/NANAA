@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
-module nanaa.noqeri.kernels
+module nanaa.kernels
 
 import "stack.noqeri"
 
 // Pure Noqeri CPU kernels across 7 execution architectures:
 //   1=CISC, 2=RISC, 3=VLIW, 4=EPIC, 5=SIMD, 6=Stack, 7=Accumulator
-// and 52 quantization/backend kernel storage descriptors.
 
 export function nq_dot_arch_f64(a: []float, b: []float, arch: i32): float {
     let n: usize = len(a)
     if len(b) < n { n = len(b) }
     if arch == 2 || arch == 3 || arch == 5 {
-        // RISC / VLIW / SIMD 4-way unrolled pipeline
         let r0: float = 0.0
         let r1: float = 0.0
         let r2: float = 0.0
@@ -32,7 +30,6 @@ export function nq_dot_arch_f64(a: []float, b: []float, arch: i32): float {
         return s
     }
     if arch == 4 {
-        // EPIC 2-bundle predicated loop
         let e0: float = 0.0
         let e1: float = 0.0
         let i: usize = 0 as usize
@@ -44,7 +41,6 @@ export function nq_dot_arch_f64(a: []float, b: []float, arch: i32): float {
         if i < n { e0 = e0 + a[i] * b[i] }
         return e0 + e1
     }
-    // CISC / Stack / Accumulator
     let acc: float = 0.0
     let i: usize = 0 as usize
     while i < n {

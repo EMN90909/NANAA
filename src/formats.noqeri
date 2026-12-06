@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-module nanaa.noqeri.formats
+module nanaa.formats
 
 import "sha256.noqeri"
 
@@ -69,7 +69,6 @@ export function nq_nqnx_validate_header(buf: []u8): i32 {
     if pay_off < dir_off + dir_bytes { return -5 }
     if pay_off + pay_bytes > (len(buf) as u64) { return -5 }
 
-    // Verify FNV-1a-64 over payload
     let h: u64 = 1469598103934665603 as u64
     let prime: u64 = 1099511628211 as u64
     let p: usize = pay_off as usize

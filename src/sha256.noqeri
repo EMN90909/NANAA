@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-module nanaa.noqeri.sha256
+module nanaa.sha256
 
 // Verbatim Noqeri/NQNX FNV-1a-64 hash (offset basis 1469598103934665603).
 export function nq_fnv1a_64(data: []u8): u64 {
