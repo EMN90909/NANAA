@@ -108,6 +108,43 @@ intptr_t nanaa_generate_transformer(
     int32_t* out_tokens,
     size_t out_capacity);
 
+/* Direct zero-intermediate decoding into caller-owned NANAA buffers (NQSVB/NQSVBE & NQONLB/NQONLE) */
+typedef struct {
+    int64_t* i64_out;
+    double* f64_out;
+    float* f32_out;
+    uint8_t* bool_out;
+    uint8_t* validity_bits;
+    uint32_t* dict_codes_out;
+    char* str_arena;
+    size_t str_arena_cap;
+    size_t str_arena_used;
+    uint32_t* str_offsets;
+    uint32_t* str_lens;
+} NanaaColOut;
+
+intptr_t nanaa_parse_nqsvbe_to_buffers(
+    const uint8_t* buf,
+    size_t len,
+    NanaaColOut* cols_out,
+    size_t max_cols,
+    size_t* out_nrows,
+    size_t* out_ncols,
+    uint32_t* out_format_ver);
+
+intptr_t nanaa_parse_nqonle_to_tokens(
+    const uint8_t* buf,
+    size_t len,
+    int64_t* out_tokens,
+    size_t max_tokens,
+    size_t* out_token_count,
+    uint64_t* out_sample_offsets,
+    size_t max_samples,
+    size_t* out_sample_count,
+    size_t* out_record_count,
+    uint32_t* out_profile);
+
 #ifdef __cplusplus
 }
 #endif
+

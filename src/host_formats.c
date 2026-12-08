@@ -5,9 +5,12 @@
 #include "nanaa.h"
 #include "nanaa_kernels.h"
 
+#include <brotli/decode.h>
 #include <ctype.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +20,8 @@ extern uint64_t nanaa_noqeri_fnv1a_64(const uint8_t* data, size_t len);
 extern int nanaa_noqeri_validate_nqnx_header(const uint8_t* buf, size_t len);
 extern int nanaa_noqeri_validate_b158(const uint8_t* packed, size_t bytes, size_t count);
 extern int nanaa_noqeri_validate_nqonl_line(const uint8_t* line, size_t len);
+extern int nanaa_noqeri_validate_nqsvbe(const uint8_t* buf, size_t len);
+extern int nanaa_noqeri_validate_nqonle(const uint8_t* buf, size_t len);
 
 /* --- SHA-256 --- */
 static void sha256_hex(const uint8_t* data, size_t len, char out_hex[65]) {
@@ -986,3 +991,352 @@ intptr_t nanaa_generate_transformer(
     free(att); free(o_proj); free(g); free(up); free(ffn_in); free(down); free(logits); free(scores); free(inv_freq);
     return NANAA_OK;
 }
+
+/* --- Direct Zero-Intermediate NQSVBE & NQONLE Buffer Parsers for NANAA --- */
+static int na_rd_uv(const uint8_t** p, const uint8_t* end, uint64_t* out) {
+    uint64_t v = 0; int s = 0;
+    while (*p < end && s < 64) {
+        uint8_t b = *(*p)++;
+        v |= (uint64_t)(b & 0x7FU) << s;
+        if ((b & 0x80U) == 0) { *out = v; return 0; }
+        s += 7;
+    }
+    return -1;
+}
+static inline int64_t na_zz_dec(uint64_t u) { return (int64_t)((u >> 1) ^ (~(u & 1ULL) + 1ULL)); }
+static inline int na_rd_sv(const uint8_t** p, const uint8_t* end, int64_t* out) {
+    uint64_t u = 0; if (na_rd_uv(p, end, &u) != 0) return -1; *out = na_zz_dec(u); return 0;
+}
+
+typedef size_t (*na_zdecomp_fn)(void*, size_t, const void*, size_t);
+typedef unsigned (*na_ziserr_fn)(size_t);
+static pthread_once_t g_na_zonce = PTHREAD_ONCE_INIT;
+static na_zdecomp_fn g_na_zdecomp = NULL;
+static na_ziserr_fn g_na_ziserr = NULL;
+static void na_load_zstd(void) {
+    void* h = dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
+    if (!h) return;
+    g_na_zdecomp = (na_zdecomp_fn)dlsym(h, "ZSTD_decompress");
+    g_na_ziserr = (na_ziserr_fn)dlsym(h, "ZSTD_isError");
+}
+
+static uint8_t* na_decomp_framed(const uint8_t** p, const uint8_t* end, size_t* out_len) {
+    pthread_once(&g_na_zonce, na_load_zstd);
+    if (*p >= end) return NULL;
+    uint8_t codec = *(*p)++;
+    uint64_t rlen = 0, clen = 0;
+    if (na_rd_uv(p, end, &rlen) != 0 || na_rd_uv(p, end, &clen) != 0 || clen > (uint64_t)(end - *p)) return NULL;
+    uint8_t* dst = (uint8_t*)malloc((size_t)(rlen ? rlen : 1));
+    if (!dst) return NULL;
+    if (rlen == 0) { *p += clen; *out_len = 0; return dst; }
+    if (codec == 0) {
+        size_t got = (size_t)rlen;
+        if (BrotliDecoderDecompress((size_t)clen, *p, &got, dst) != BROTLI_DECODER_RESULT_SUCCESS || got != rlen) {
+            free(dst); return NULL;
+        }
+    } else if (codec == 1) {
+        if (!g_na_zdecomp || !g_na_ziserr || g_na_ziserr(g_na_zdecomp(dst, (size_t)rlen, *p, (size_t)clen))) {
+            free(dst); return NULL;
+        }
+    } else if (codec == 2) {
+        memcpy(dst, *p, (size_t)rlen);
+    } else { free(dst); return NULL; }
+    *p += clen;
+    *out_len = (size_t)rlen;
+    return dst;
+}
+
+static int na_bitunpack_u64(const uint8_t* src, size_t src_len, size_t n, uint8_t bw, uint64_t* out) {
+    if (bw > 64) return -1;
+    if (bw == 0) { memset(out, 0, n * sizeof(uint64_t)); return 0; }
+    size_t need = (n * (size_t)bw + 7) / 8;
+    if (src_len < need) return -1;
+    if (bw == 2) {
+        for (size_t i = 0; i < n; ++i) out[i] = (src[i >> 2] >> ((i & 3) * 2)) & 3U;
+        return 0;
+    }
+    if (bw == 8) { for (size_t i = 0; i < n; ++i) out[i] = src[i]; return 0; }
+    uint64_t mask = (bw == 64) ? ~0ULL : ((1ULL << bw) - 1ULL);
+    size_t bp = 0;
+    for (size_t i = 0; i < n; ++i) {
+        size_t p = bp >> 3; unsigned o = (unsigned)(bp & 7U);
+        uint64_t lo = 0;
+        for (size_t k = 0; k < 8 && p + k < src_len; ++k) lo |= (uint64_t)src[p + k] << (k * 8);
+        uint64_t v = lo >> o;
+        if (o + bw > 64 && p + 8 < src_len) v |= (uint64_t)src[p + 8] << (64 - o);
+        out[i] = v & mask;
+        bp += bw;
+    }
+    return 0;
+}
+
+intptr_t nanaa_parse_nqsvbe_to_buffers(
+    const uint8_t* buf, size_t len, NanaaColOut* cols_out, size_t max_cols,
+    size_t* out_nrows, size_t* out_ncols, uint32_t* out_format_ver) {
+    if (!buf) return NANAA_ERR_INVALID;
+    int fmt = nanaa_noqeri_validate_nqsvbe(buf, len);
+    if (fmt < 1) return NANAA_ERR_FORMAT;
+    if (out_format_ver) *out_format_ver = (uint32_t)fmt;
+    if (fmt == 1) {
+        /* NQSVB001 schema length */
+        if (out_nrows) *out_nrows = 0;
+        if (out_ncols) *out_ncols = 0;
+        return NANAA_OK;
+    }
+
+    const uint8_t *sch_p=NULL, *dict_p=NULL, *idx_p=NULL, *pay_p=NULL;
+    size_t sch_l=0, dict_l=0, idx_l=0, pay_l=0;
+    if (fmt == 2) {
+        uint32_t sl=rd32(buf+8), dl=rd32(buf+12), il=rd32(buf+16); uint64_t pl=rd64(buf+20);
+        sch_p=buf+28; sch_l=sl; dict_p=sch_p+sl; dict_l=dl; idx_p=dict_p+dl; idx_l=il; pay_p=idx_p+il; pay_l=(size_t)pl;
+    } else {
+        uint32_t sc = rd32(buf + 20);
+        for (uint32_t i=0; i<sc; ++i) {
+            const uint8_t* e = buf + 64 + i * 32;
+            uint16_t k = rd16(e); uint64_t off = rd64(e+8), sz = rd64(e+16);
+            if (off + sz > len) return NANAA_ERR_FORMAT;
+            if (k == 0x200) { sch_p = buf+off; sch_l = (size_t)sz; }
+            else if (k == 0x201) { dict_p = buf+off; dict_l = (size_t)sz; }
+            else if (k == 0x202) { idx_p = buf+off; idx_l = (size_t)sz; }
+            else if (k == 0x203) { pay_p = buf+off; pay_l = (size_t)sz; }
+        }
+    }
+    if (!sch_p || sch_l < 24 || !idx_p || !pay_p) return NANAA_ERR_FORMAT;
+    const uint8_t *sp = sch_p + 8, *send = sch_p + sch_l;
+    uint64_t nrows = rd64(sp); sp += 8; sp += 4;
+    uint16_t ncols = rd16(sp); sp += 4;
+    if (out_nrows) *out_nrows = (size_t)nrows;
+    if (out_ncols) *out_ncols = ncols;
+    if (!cols_out) return NANAA_OK;
+    if (ncols > max_cols) return NANAA_ERR_INVALID;
+
+    uint8_t* ctypes = (uint8_t*)calloc(ncols, 1);
+    for (uint16_t c=0; c<ncols; ++c) {
+        if (sp + 2 > send) { free(ctypes); return NANAA_ERR_FORMAT; }
+        uint16_t nl = rd16(sp); sp += 2;
+        if (sp + nl + 27 > send) { free(ctypes); return NANAA_ERR_FORMAT; }
+        sp += nl; ctypes[c] = *sp; sp += 27;
+    }
+
+    uint32_t nb = rd32(idx_p);
+    const uint8_t* ip = idx_p + 4;
+    size_t row_off = 0;
+    for (uint32_t b=0; b<nb; ++b) {
+        uint64_t bfirst=rd64(ip); uint32_t bcnt=rd32(ip+8); uint64_t boff=rd64(ip+12); uint32_t blen=rd32(ip+20);
+        (void)bfirst;
+        ip += 32 + ncols;
+        if (boff + blen > pay_l) { free(ctypes); return NANAA_ERR_FORMAT; }
+        const uint8_t *p = pay_p + boff, *end = p + blen;
+        for (uint16_t c=0; c<ncols; ++c) {
+            if (p >= end) { free(ctypes); return NANAA_ERR_FORMAT; }
+            uint8_t vmode = *p++;
+            if (vmode == 1) { /* NULL_ALL */ }
+            else if (vmode == 2) { uint64_t nc=0, d=0; na_rd_uv(&p, end, &nc); for(uint64_t z=0; z<nc; ++z) na_rd_uv(&p, end, &d); }
+            else if (vmode == 3) { p += (bcnt + 7) / 8; }
+            if (p >= end) { free(ctypes); return NANAA_ERR_FORMAT; }
+            uint8_t enc = *p++;
+            NanaaColOut* co = &cols_out[c];
+            if (ctypes[c] == 1) { /* BOOL */
+                if (enc == 1) {
+                    uint8_t v = *p++;
+                    if (co->bool_out) memset(co->bool_out + row_off, v ? 1 : 0, bcnt);
+                } else if (enc == 4) {
+                    uint8_t bw = *p++; (void)bw;
+                    size_t bytes = (bcnt + 7) / 8;
+                    if (co->bool_out) for (size_t i=0; i<bcnt; ++i) co->bool_out[row_off + i] = (p[i >> 3] >> (i & 7)) & 1U;
+                    p += bytes;
+                } else if (enc == 3) {
+                    uint8_t cur = *p++; size_t pos = 0;
+                    while (pos < bcnt) {
+                        uint64_t rl=0; na_rd_uv(&p, end, &rl);
+                        if (co->bool_out) memset(co->bool_out + row_off + pos, cur, (size_t)rl);
+                        pos += (size_t)rl; cur ^= 1U;
+                    }
+                } else if (enc == 11) {
+                    uint8_t mode = *p++; uint64_t mc=0; na_rd_uv(&p, end, &mc);
+                    if (co->bool_out) memset(co->bool_out + row_off, mode, bcnt);
+                    size_t pos = 0;
+                    for (uint64_t k=0; k<mc; ++k) { uint64_t d=0; na_rd_uv(&p, end, &d); pos+=(size_t)d; if(co->bool_out && pos<bcnt) co->bool_out[row_off+pos]=mode^1U; }
+                } else { free(ctypes); return NANAA_ERR_FORMAT; }
+            } else if (ctypes[c] == 0) { /* STR */
+                if (enc == 1) {
+                    uint64_t sl=0; na_rd_uv(&p, end, &sl);
+                    uint32_t bo=(uint32_t)co->str_arena_used;
+                    if (co->str_arena && co->str_arena_used + sl <= co->str_arena_cap) {
+                        if (sl) memcpy(co->str_arena + bo, p, (size_t)sl);
+                        co->str_arena_used += (size_t)sl;
+                    }
+                    for (size_t i=0; i<bcnt; ++i) {
+                        if (co->str_offsets) co->str_offsets[row_off+i] = bo;
+                        if (co->str_lens) co->str_lens[row_off+i] = (uint32_t)sl;
+                        if (co->dict_codes_out) co->dict_codes_out[row_off+i] = 0;
+                    }
+                    p += sl;
+                } else if (enc == 8) {
+                    uint64_t doff=0; na_rd_uv(&p, end, &doff); uint8_t bw = *p++;
+                    size_t need = (bcnt * (size_t)bw + 7) / 8;
+                    if (co->dict_codes_out) {
+                        uint64_t* tmp = (uint64_t*)malloc(bcnt * sizeof(uint64_t));
+                        na_bitunpack_u64(p, need, bcnt, bw, tmp);
+                        for (size_t i=0; i<bcnt; ++i) co->dict_codes_out[row_off+i] = (uint32_t)tmp[i];
+                        free(tmp);
+                    }
+                    p += need;
+                    (void)dict_p; (void)dict_l;
+                } else if (enc == 12) {
+                    size_t gl=0; uint8_t* raw = na_decomp_framed(&p, end, &gl);
+                    free(raw);
+                } else { free(ctypes); return NANAA_ERR_FORMAT; }
+            } else if (ctypes[c] == 4 || ctypes[c] == 5) { /* F64/F32 */
+                if (enc == 1) {
+                    uint64_t u=rd64(p); p+=8; double d; memcpy(&d, &u, 8);
+                    if (co->f64_out) for(size_t i=0; i<bcnt; ++i) co->f64_out[row_off+i] = d;
+                    if (co->f32_out) { float f=(float)d; for(size_t i=0; i<bcnt; ++i) co->f32_out[row_off+i] = f; }
+                } else if (enc == 10) {
+                    uint8_t sub = *p++;
+                    if (sub == 1) {
+                        size_t gl=0; uint8_t* split = na_decomp_framed(&p, end, &gl);
+                        if (!split || gl != bcnt * 8) { free(split); free(ctypes); return NANAA_ERR_FORMAT; }
+                        for (size_t i=0; i<bcnt; ++i) {
+                            uint64_t ui=0; for(size_t k=0;k<8;++k) ui|=(uint64_t)split[k*bcnt+i]<<(k*8);
+                            double d; memcpy(&d,&ui,8);
+                            if (co->f64_out) co->f64_out[row_off+i] = d;
+                            if (co->f32_out) co->f32_out[row_off+i] = (float)d;
+                        }
+                        free(split);
+                    } else { free(ctypes); return NANAA_ERR_FORMAT; }
+                }
+            } else { /* INT */
+                if (enc == 1) {
+                    int64_t v=0; na_rd_sv(&p, end, &v);
+                    if (co->i64_out) for(size_t i=0; i<bcnt; ++i) co->i64_out[row_off+i] = v;
+                } else if (enc == 2) {
+                    int64_t st=0, step=0; na_rd_sv(&p, end, &st); na_rd_sv(&p, end, &step);
+                    if (co->i64_out) for(size_t i=0; i<bcnt; ++i) co->i64_out[row_off+i] = st + (int64_t)i * step;
+                } else if (enc == 4) {
+                    int64_t mn=0; na_rd_sv(&p, end, &mn); uint8_t bw = *p++;
+                    size_t need = (bcnt * (size_t)bw + 7) / 8;
+                    if (co->i64_out) {
+                        uint64_t* tmp = (uint64_t*)malloc(bcnt * sizeof(uint64_t));
+                        na_bitunpack_u64(p, need, bcnt, bw, tmp);
+                        for (size_t i=0; i<bcnt; ++i) co->i64_out[row_off+i] = mn + (int64_t)tmp[i];
+                        free(tmp);
+                    }
+                    p += need;
+                } else if (enc == 0) {
+                    if (co->i64_out) memcpy(co->i64_out + row_off, p, bcnt * 8);
+                    p += bcnt * 8;
+                } else { free(ctypes); return NANAA_ERR_FORMAT; }
+            }
+        }
+        row_off += bcnt;
+    }
+    free(ctypes);
+    return NANAA_OK;
+}
+
+intptr_t nanaa_parse_nqonle_to_tokens(
+    const uint8_t* buf, size_t len, int64_t* out_tokens, size_t max_tokens,
+    size_t* out_token_count, uint64_t* out_sample_offsets, size_t max_samples,
+    size_t* out_sample_count, size_t* out_record_count, uint32_t* out_profile) {
+    if (!buf) return NANAA_ERR_INVALID;
+    if (nanaa_noqeri_validate_nqonle(buf, len) < 0) return NANAA_ERR_FORMAT;
+
+    uint32_t sc = rd32(buf + 20);
+    const uint8_t *s_hdr=NULL, *s_sch=NULL, *s_st=NULL, *s_nm=NULL, *s_cn=NULL, *s_idx=NULL;
+    size_t l_hdr=0, l_sch=0, l_st=0, l_nm=0, l_cn=0;
+    for (uint32_t i=0; i<sc; ++i) {
+        const uint8_t* e = buf + 64 + i * 32;
+        uint16_t k = rd16(e); uint64_t off = rd64(e+8), sz = rd64(e+16);
+        if (off + sz > len) return NANAA_ERR_FORMAT;
+        if (k == 0x300) { s_hdr=buf+off; l_hdr=(size_t)sz; }
+        else if (k == 0x301) { s_sch=buf+off; l_sch=(size_t)sz; }
+        else if (k == 0x303) { s_st=buf+off; l_st=(size_t)sz; }
+        else if (k == 0x304) { s_nm=buf+off; l_nm=(size_t)sz; }
+        else if (k == 0x305) { s_cn=buf+off; l_cn=(size_t)sz; }
+        else if (k == 0x306) { s_idx=buf+off; }
+    }
+    if (!s_hdr || l_hdr < 22 || !s_sch || !s_st || !s_nm || !s_cn || !s_idx) return NANAA_ERR_FORMAT;
+    if (out_profile) *out_profile = s_hdr[8];
+    uint32_t bcnt = rd32(s_hdr + 10);
+    uint64_t rcnt = rd64(s_hdr + 14);
+    if (out_record_count) *out_record_count = (size_t)rcnt;
+    if (!out_tokens) {
+        if (out_token_count) *out_token_count = 0;
+        if (out_sample_count) *out_sample_count = (size_t)rcnt;
+        return NANAA_OK;
+    }
+
+    size_t sch_len=0, st_len=0, nm_len=0, cn_len=0;
+    const uint8_t *p = s_sch;
+    uint8_t* raw_sch = na_decomp_framed(&p, s_sch + l_sch, &sch_len);
+    p = s_st; uint8_t* raw_st = na_decomp_framed(&p, s_st + l_st, &st_len);
+    p = s_nm; uint8_t* raw_nm = na_decomp_framed(&p, s_nm + l_nm, &nm_len);
+    p = s_cn; uint8_t* raw_cn = na_decomp_framed(&p, s_cn + l_cn, &cn_len);
+    if (!raw_sch || !raw_st || !raw_nm || !raw_cn) {
+        free(raw_sch); free(raw_st); free(raw_nm); free(raw_cn); return NANAA_ERR_FORMAT;
+    }
+
+    const uint8_t *sp = raw_sch, *send = raw_sch + sch_len;
+    uint64_t nk = 0; na_rd_uv(&sp, send, &nk);
+    uint32_t tok_ka = UINT32_MAX, tok_kb = UINT32_MAX;
+    for (uint64_t i=0; i<nk; ++i) {
+        uint64_t kl=0; na_rd_uv(&sp, send, &kl);
+        if (kl == 6 && memcmp(sp, "tokens", 6) == 0) tok_ka = (uint32_t)i;
+        if (kl == 9 && memcmp(sp, "input_ids", 9) == 0) tok_kb = (uint32_t)i;
+        sp += kl;
+    }
+    uint64_t ns = 0; na_rd_uv(&sp, send, &ns);
+    uint64_t* sh_offs = (uint64_t*)calloc((size_t)(ns ? ns : 1), sizeof(uint64_t));
+    uint64_t* sh_lens = (uint64_t*)calloc((size_t)(ns ? ns : 1), sizeof(uint64_t));
+    uint32_t* sh_keys = (uint32_t*)malloc((size_t)(sch_len + 4) * sizeof(uint32_t));
+    size_t sh_used = 0;
+    for (uint64_t i=0; i<ns; ++i) {
+        uint64_t l=0; na_rd_uv(&sp, send, &l);
+        sh_offs[i] = sh_used; sh_lens[i] = l;
+        for (uint64_t j=0; j<l; ++j) { uint64_t kid=0; na_rd_uv(&sp, send, &kid); sh_keys[sh_used++] = (uint32_t)kid; }
+    }
+
+    size_t tcnt = 0, scnt = 0;
+    const uint8_t *st = raw_st, *st_end = raw_st + st_len;
+    const uint8_t *nm = raw_nm, *nm_end = raw_nm + nm_len;
+    const uint8_t *cn = raw_cn, *cn_end = raw_cn + cn_len;
+    for (uint32_t b=0; b<bcnt; ++b) {
+        uint32_t rec_cnt = rd32(s_idx + b * 36 + 8);
+        int64_t prev_int = 0;
+        for (uint32_t r=0; r<rec_cnt; ++r) {
+            if (out_sample_offsets && scnt < max_samples) out_sample_offsets[scnt] = (uint64_t)tcnt;
+            scnt++;
+            if (st < st_end && *st == 8) { /* OP_OBJ_SHAPE */
+                st++; uint64_t sid=0; na_rd_uv(&st, st_end, &sid);
+                for (uint64_t j=0; j<sh_lens[sid]; ++j) {
+                    uint32_t kid = sh_keys[sh_offs[sid] + j];
+                    uint8_t op = *st++;
+                    if (op == 3) { int64_t d=0; na_rd_sv(&nm, nm_end, &d); prev_int += d; }
+                    else if (op == 4) { uint64_t l=0; na_rd_uv(&nm, nm_end, &l); nm += l; }
+                    else if (op == 5) { uint64_t vid=0; na_rd_uv(&st, st_end, &vid); }
+                    else if (op == 6) { uint64_t l=0; na_rd_uv(&cn, cn_end, &l); cn += l; }
+                    else if (op == 7) {
+                        uint64_t ac=0; na_rd_uv(&st, st_end, &ac);
+                        int capture = (kid == tok_ka || kid == tok_kb);
+                        for (uint64_t e=0; e<ac; ++e) {
+                            uint8_t eop = *st++;
+                            if (eop == 3) {
+                                int64_t d=0; na_rd_sv(&nm, nm_end, &d); prev_int += d;
+                                if (capture && tcnt < max_tokens) out_tokens[tcnt++] = prev_int;
+                                else if (capture) tcnt++;
+                            } else if (eop == 5) { uint64_t vid=0; na_rd_uv(&st, st_end, &vid); }
+                            else if (eop == 6) { uint64_t l=0; na_rd_uv(&cn, cn_end, &l); cn += l; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (out_token_count) *out_token_count = tcnt;
+    if (out_sample_count) *out_sample_count = scnt;
+    free(sh_offs); free(sh_lens); free(sh_keys);
+    free(raw_sch); free(raw_st); free(raw_nm); free(raw_cn);
+    return (tcnt <= max_tokens) ? NANAA_OK : NANAA_ERR_INVALID;
+}
+

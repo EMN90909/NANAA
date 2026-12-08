@@ -39,7 +39,7 @@ add_library(nanaa_static STATIC
 )
 target_include_directories(nanaa_static PUBLIC include)
 set_target_properties(nanaa_static PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME nanaa)
-target_link_libraries(nanaa_static PUBLIC m ${CMAKE_DL_LIBS} Threads::Threads)
+target_link_libraries(nanaa_static PUBLIC m brotlienc brotlidec ${CMAKE_DL_LIBS} Threads::Threads)
 
 add_library(nanaa SHARED
     $<TARGET_OBJECTS:nanaa_noqeri_obj>
@@ -48,11 +48,11 @@ add_library(nanaa SHARED
 )
 target_include_directories(nanaa PUBLIC include)
 set_target_properties(nanaa PROPERTIES POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON)
-target_link_libraries(nanaa PRIVATE m ${CMAKE_DL_LIBS} Threads::Threads)
+target_link_libraries(nanaa PRIVATE m brotlienc brotlidec ${CMAKE_DL_LIBS} Threads::Threads)
 
 add_executable(nanaa_cli src/nanaa_cli.c)
 set_target_properties(nanaa_cli PROPERTIES OUTPUT_NAME nanaa)
-target_link_libraries(nanaa_cli PRIVATE nanaa_static m ${CMAKE_DL_LIBS} Threads::Threads)
+target_link_libraries(nanaa_cli PRIVATE nanaa_static m brotlienc brotlidec ${CMAKE_DL_LIBS} Threads::Threads)
 
 enable_testing()
 add_executable(nanaa_c_test tests/nanaa_c_test.c)

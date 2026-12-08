@@ -162,6 +162,31 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (strcmp(cmd, "parse-nqsvbe") == 0 && argc >= 3) {
+        size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
+        if (!raw) return 2;
+        size_t nrows = 0, ncols = 0; uint32_t ver = 0;
+        if (nanaa_parse_nqsvbe_to_buffers(raw, len, NULL, 0, &nrows, &ncols, &ver) != NANAA_OK) {
+            free(raw); fprintf(stderr, "invalid NQSVB002/NQSVBE01 file\n"); return 2;
+        }
+        printf("Valid %s: %zu columns, %zu rows, total=%zu bytes\n",
+               ver == 3 ? "NQSVBE01" : (ver == 2 ? "NQSVB002" : "NQSVB001"), ncols, nrows, len);
+        free(raw);
+        return 0;
+    }
+
+    if (strcmp(cmd, "parse-nqonle") == 0 && argc >= 3) {
+        size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
+        if (!raw) return 2;
+        size_t rcnt = 0; uint32_t prof = 0;
+        if (nanaa_parse_nqonle_to_tokens(raw, len, NULL, 0, NULL, NULL, 0, NULL, &rcnt, &prof) != NANAA_OK) {
+            free(raw); fprintf(stderr, "invalid NQONLE/NQONLB file\n"); return 2;
+        }
+        printf("Valid NQONLE/NQONLB: profile=%u, records=%zu, total=%zu bytes\n", prof, rcnt, len);
+        free(raw);
+        return 0;
+    }
+
     if (strcmp(cmd, "parse-nqsv") == 0 && argc >= 3) {
         size_t len = 0; uint8_t* raw = read_file(argv[2], &len);
         if (!raw) return 2;

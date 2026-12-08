@@ -133,3 +133,31 @@ export function nq_nqsv_count_rows(buf: []u8): isize {
     if has_char { rows = rows + (1 as isize) }
     return rows
 }
+
+export function nq_nqsvbe_validate_header(buf: []u8): i32 {
+    if len(buf) >= (12 as usize) &&
+       buf[0] == (78 as u8) && buf[1] == (81 as u8) && buf[2] == (83 as u8) && buf[3] == (86 as u8) &&
+       buf[4] == (66 as u8) && buf[5] == (48 as u8) && buf[6] == (48 as u8) && buf[7] == (49 as u8) {
+        if nq_nqsvb_validate_header(buf) == 0 { return 1 }
+        return -5
+    }
+    if len(buf) >= (28 as usize) &&
+       buf[0] == (78 as u8) && buf[1] == (81 as u8) && buf[2] == (83 as u8) && buf[3] == (86 as u8) &&
+       buf[4] == (66 as u8) && buf[5] == (48 as u8) && buf[6] == (48 as u8) && buf[7] == (50 as u8) {
+        let sl: u64 = rd_u32(buf, 8 as usize) as u64
+        let dl: u64 = rd_u32(buf, 12 as usize) as u64
+        let il: u64 = rd_u32(buf, 16 as usize) as u64
+        let pl: u64 = rd_u64(buf, 20 as usize)
+        if (28 as u64) + sl + dl + il + pl > (len(buf) as u64) { return -5 }
+        return 2
+    }
+    if nq_nqnx_validate_header(buf) != 0 { return -5 }
+    if rd_u32(buf, 16 as usize) != (1313952581 as u32) { return -5 }
+    return 3
+}
+
+export function nq_nqonle_validate_header(buf: []u8): i32 {
+    if nq_nqnx_validate_header(buf) != 0 { return -5 }
+    if rd_u32(buf, 16 as usize) != (1313951557 as u32) { return -5 }
+    return 2
+}
