@@ -34,6 +34,14 @@ int main(void) {
     assert(nqnx_gemm(&req) == NANAA_OK);
     assert(c[0] == 4.0 && c[1] == 4.0 && c[2] == 10.0 && c[3] == 8.0);
 
+    /* Corrupt/truncated NQSVBE01 & NQONLE01 boundary checks */
+    uint8_t bad_hdr[64] = {'N','Q','N','X', 1,0, 64,0};
+    size_t nr = 0, nc = 0, tc = 0, sc = 0, rc = 0; uint32_t ver = 0, prof = 0;
+    assert(nanaa_parse_nqsvbe_to_buffers(bad_hdr, 12, NULL, 0, &nr, &nc, &ver) != NANAA_OK);
+    assert(nanaa_parse_nqsvbe_to_buffers(bad_hdr, 64, NULL, 0, &nr, &nc, &ver) != NANAA_OK);
+    assert(nanaa_parse_nqonle_to_tokens(bad_hdr, 12, NULL, 0, &tc, NULL, 0, &sc, &rc, &prof) != NANAA_OK);
+    assert(nanaa_parse_nqonle_to_tokens(bad_hdr, 64, NULL, 0, &tc, NULL, 0, &sc, &rc, &prof) != NANAA_OK);
+
     printf("Pure C11 + Noqeri NANAA test suite passed!\n");
     return 0;
 }
