@@ -40,6 +40,24 @@ intptr_t nanaa_dequantize_b158(
     float* dst,
     size_t dst_capacity);
 
+/* Canonical T5 ternary packing: five trits per byte, base-3 digits
+ * (w + 1), giving 8/5 = 1.6 bits per weight. Values 243..255 and
+ * non-zero logical padding are rejected. */
+size_t nanaa_t5_storage_bytes(size_t count);
+intptr_t nanaa_validate_t5(const uint8_t* packed, size_t src_bytes, size_t count);
+intptr_t nanaa_quantize_t5(
+    const float* src, size_t count, uint8_t* dst_packed,
+    size_t dst_capacity, double* out_scale);
+intptr_t nanaa_dequantize_t5(
+    const uint8_t* src_packed, size_t src_bytes, size_t count,
+    double scale, float* dst, size_t dst_capacity);
+intptr_t nanaa_ternary_matvec_t5_f64(
+    const uint8_t* w_packed, size_t w_bytes, size_t rows, size_t cols,
+    double scale, const double* x, double* out, size_t out_capacity);
+intptr_t nanaa_ternary_gemm_t5_f64(
+    const uint8_t* w_packed, size_t w_bytes, size_t rows, size_t cols,
+    double scale, const double* x, size_t batch, double* out, size_t out_capacity);
+
 /* Ternary matrix-vector multiply: out[r] = scale * sum_c(q[r, c] * x[c])
  * Uses pure addition/subtraction (no weight multiplications).
  * w_packed has rows * cols ternary weights packed row-major (or padded per tensor). */

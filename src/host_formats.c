@@ -408,13 +408,14 @@ static void sb_nqval(SBuf* sb, const NqVal* v, int depth) {
     }
 }
 
-/* --- Unpack Helper for f32/f16/bf16/i8/i4/b158 --- */
+/* --- Unpack Helper for f32/f16/bf16/i8/i4/b158/t5 --- */
 static size_t dtype_bytes(const char* dt, size_t cnt) {
     if (strcmp(dt, "f32") == 0) return cnt * 4;
     if (strcmp(dt, "f16") == 0 || strcmp(dt, "bf16") == 0) return cnt * 2;
     if (strcmp(dt, "i8") == 0) return cnt;
     if (strcmp(dt, "i4") == 0) return (cnt + 1) / 2;
     if (strcmp(dt, "b158") == 0) return (cnt + 3) / 4;
+    if (strcmp(dt, "t5") == 0) return (cnt + 4) / 5;
     return 0;
 }
 
@@ -430,7 +431,7 @@ static float f16_bits_to_f32(uint16_t h) {
 
 static int unpack_f32(const uint8_t* b, size_t len, const char* dt, size_t cnt, double sc, int has_sc, float* out) {
     if (len != dtype_bytes(dt, cnt)) return -1;
-    int scaled = (strcmp(dt,"i8")==0 || strcmp(dt,"i4")==0 || strcmp(dt,"b158")==0);
+    int scaled = (strcmp(dt,"i8")==0 || strcmp(dt,"i4")==0 || strcmp(dt,"b158")==0 || strcmp(dt,"t5")==0);
     if (scaled && (!has_sc || !isfinite(sc) || sc <= 0.0)) return -1;
     if (strcmp(dt, "f32") == 0) {
         for (size_t i=0; i<cnt; ++i) { uint32_t u=rd32(b+i*4); memcpy(&out[i], &u, 4); if (!isfinite(out[i])) return -1; }
@@ -447,6 +448,8 @@ static int unpack_f32(const uint8_t* b, size_t len, const char* dt, size_t cnt, 
         }
     } else if (strcmp(dt, "b158") == 0) {
         return (nanaa_dequantize_b158(b, len, cnt, sc, out, cnt) == NANAA_OK) ? 0 : -1;
+    } else if (strcmp(dt, "t5") == 0) {
+        return (nanaa_dequantize_t5(b, len, cnt, sc, out, cnt) == NANAA_OK) ? 0 : -1;
     } else return -1;
     return 0;
 }
@@ -540,7 +543,7 @@ intptr_t nanaa_compress_nqnx_file(const char* input_path, const char* output_pat
         if (unpack_f32(wsec + off, len, dt, cnt, scv ? scv->dval : 0.0, scv != NULL, f32) != 0) {
             free(f32); free(new_w); free(raw); nq_free(&meta); return NANAA_ERR_FORMAT;
         }
-        size_t p_len = nanaa_b158_storage_bytes(cnt);
+        size_t p_len = nanaa_t5_storage_bytes(cnt);
         size_t aligned_off = (new_w_len + 63) & ~(size_t)63;
         if (aligned_off + p_len > new_w_cap) {
             new_w_cap = (aligned_off + p_len) * 2 + 64;
@@ -548,13 +551,13 @@ intptr_t nanaa_compress_nqnx_file(const char* input_path, const char* output_pat
         }
         if (aligned_off > new_w_len) memset(new_w + new_w_len, 0, aligned_off - new_w_len);
         double scale = 1.0;
-        if (nanaa_quantize_b158(f32, cnt, new_w + aligned_off, p_len, &scale) != NANAA_OK) {
+        if (nanaa_quantize_t5(f32, cnt, new_w + aligned_off, p_len, &scale) != NANAA_OK) {
             free(f32); free(new_w); free(raw); nq_free(&meta); return NANAA_ERR_NONFINITE;
         }
         free(f32);
         new_w_len = aligned_off + p_len;
 
-        NqVal dt_v = nq_make(NQ_STR); dt_v.sval = cstrdup("b158"); nq_set(init, "dtype", dt_v);
+        NqVal dt_v = nq_make(NQ_STR); dt_v.sval = cstrdup("t5"); nq_set(init, "dtype", dt_v);
         NqVal off_v = nq_make(NQ_INT); off_v.ival = (int64_t)aligned_off; nq_set(init, "offset", off_v);
         NqVal len_v = nq_make(NQ_INT); len_v.ival = (int64_t)p_len; nq_set(init, "length", len_v);
         NqVal sc_v = nq_make(NQ_DOUBLE); sc_v.dval = scale; nq_set(init, "scale", sc_v);
@@ -665,14 +668,14 @@ intptr_t nanaa_compress_external_dir(const char* input_dir, const char* output_d
         free(wraw);
 
         int is_norm = (shape->arr_len == 1);
-        const char* ndt = (keep_norms_f32 && is_norm) ? "f32" : "b158";
-        size_t out_len = strcmp(ndt, "f32") == 0 ? cnt * 4 : nanaa_b158_storage_bytes(cnt);
+        const char* ndt = (keep_norms_f32 && is_norm) ? "f32" : "t5";
+        size_t out_len = strcmp(ndt, "f32") == 0 ? cnt * 4 : nanaa_t5_storage_bytes(cnt);
         uint8_t* out_w = (uint8_t*)malloc(out_len);
         double new_sc = 1.0;
         if (strcmp(ndt, "f32") == 0) {
             for (size_t j = 0; j < cnt; ++j) { uint32_t u=0; memcpy(&u, &f32[j], 4); wr32(out_w + j * 4, u); }
         } else {
-            nanaa_quantize_b158(f32, cnt, out_w, out_len, &new_sc);
+            nanaa_quantize_t5(f32, cnt, out_w, out_len, &new_sc);
         }
         free(f32);
 
@@ -689,7 +692,7 @@ intptr_t nanaa_compress_external_dir(const char* input_dir, const char* output_d
         NqVal vf = nq_make(NQ_STR); vf.sval = cstrdup(fname); nq_set(&ntd, "file", vf);
         NqVal vb = nq_make(NQ_INT); vb.ival = (int64_t)out_len; nq_set(&ntd, "bytes", vb);
         NqVal vh = nq_make(NQ_STR); vh.sval = cstrdup(hbuf); nq_set(&ntd, "sha256", vh);
-        if (strcmp(ndt, "b158") == 0) { NqVal vs = nq_make(NQ_DOUBLE); vs.dval = new_sc; nq_set(&ntd, "scale", vs); }
+        if (strcmp(ndt, "t5") == 0) { NqVal vs = nq_make(NQ_DOUBLE); vs.dval = new_sc; nq_set(&ntd, "scale", vs); }
 
         NqVal rec = nq_make(NQ_OBJ);
         NqVal rt = nq_make(NQ_STR); rt.sval = cstrdup("tensor"); nq_set(&rec, "record", rt);
@@ -704,7 +707,10 @@ intptr_t nanaa_compress_external_dir(const char* input_dir, const char* output_d
 }
 
 /* --- NQNX G1 Graph Executor --- */
-typedef struct { char* name; size_t r, c, count; double* data; } GSlot;
+typedef struct {
+    char* name; size_t r, c, count; double* data;
+    const uint8_t* packed; size_t packed_len; double scale; int packing;
+} GSlot;
 static GSlot* g_find(GSlot* env, size_t n, const char* name) {
     for (size_t i=0; i<n; ++i) if (strcmp(env[i].name, name)==0) return &env[i];
     return NULL;
@@ -741,6 +747,26 @@ intptr_t nanaa_run_nqnx_file(
         size_t off = (size_t)nq_get(x, "offset")->ival;
         size_t len = (size_t)nq_get(x, "length")->ival;
         const NqVal* scv = nq_get(x, "scale");
+        env[env_n].name = cstrdup(nq_get(x, "name")->sval);
+        env[env_n].r = (size_t)sh->arr[0].ival;
+        env[env_n].c = (sh->arr_len > 1) ? (size_t)sh->arr[1].ival : 1;
+        env[env_n].count = cnt;
+        env[env_n].data = NULL;
+        env[env_n].packed = NULL;
+        env[env_n].packed_len = 0;
+        env[env_n].scale = scv ? scv->dval : 1.0;
+        env[env_n].packing = 0;
+        if (strcmp(dt, "t5") == 0) {
+            if (off > wsec_len || len > wsec_len - off ||
+                nanaa_validate_t5(wsec + off, len, cnt) != NANAA_OK) {
+                for(size_t j=0;j<env_n;++j){free(env[j].name);free(env[j].data);} free(env); free(raw); nq_free(&meta); return NANAA_ERR_FORMAT;
+            }
+            env[env_n].packed = wsec + off;
+            env[env_n].packed_len = len;
+            env[env_n].packing = 2;
+            env_n++;
+            continue;
+        }
         float* f32 = (float*)malloc(cnt * sizeof(float));
         if (unpack_f32(wsec + off, len, dt, cnt, scv ? scv->dval : 0.0, scv != NULL, f32) != 0) {
             free(f32); for(size_t j=0;j<env_n;++j){free(env[j].name);free(env[j].data);} free(env); free(raw); nq_free(&meta); return NANAA_ERR_FORMAT;
@@ -748,10 +774,6 @@ intptr_t nanaa_run_nqnx_file(
         double* d = (double*)malloc(cnt * sizeof(double));
         for (size_t j=0; j<cnt; ++j) d[j] = (double)f32[j];
         free(f32);
-        env[env_n].name = cstrdup(nq_get(x, "name")->sval);
-        env[env_n].r = (size_t)sh->arr[0].ival;
-        env[env_n].c = (sh->arr_len > 1) ? (size_t)sh->arr[1].ival : 1;
-        env[env_n].count = cnt;
         env[env_n].data = d;
         env_n++;
     }
@@ -777,7 +799,30 @@ intptr_t nanaa_run_nqnx_file(
         GSlot* A = g_find(env, env_n, ins->arr[0].sval);
         GSlot* B = (ins->arr_len > 1) ? g_find(env, env_n, ins->arr[1].sval) : NULL;
         GSlot O = {cstrdup(oname), A->r, A->c, A->count, NULL};
-        if (strcmp(op, "MatMul")==0 && B) {
+        if (strcmp(op, "MatMul")==0 && B && B->packing == 2) {
+            if (!A->data || B->r != A->c) {
+                free(O.name); for(size_t j=0;j<env_n;++j){free(env[j].name);free(env[j].data);} free(env); free(raw); nq_free(&meta); return NANAA_ERR_FORMAT;
+            }
+            O.r = A->r; O.c = B->c; O.count = O.r * O.c;
+            O.data = (double*)calloc(O.count, sizeof(double));
+            for (size_t r = 0; r < A->r; ++r) {
+                for (size_t c = 0; c < B->c; ++c) {
+                    double acc = 0.0;
+                    for (size_t k = 0; k < B->r; ++k) {
+                        size_t wi = k * B->c + c;
+                        uint8_t packed = B->packed[wi / 5];
+                        for (size_t d = 0; d < wi % 5; ++d) packed = (uint8_t)(packed / 3U);
+                        uint8_t digit = (uint8_t)(packed % 3U);
+                        if (digit == 2U) acc += A->data[r * A->c + k];
+                        else if (digit == 0U) acc -= A->data[r * A->c + k];
+                    }
+                    O.data[r * O.c + c] = acc * B->scale;
+                }
+            }
+        } else if (strcmp(op, "MatMul")==0 && B) {
+            if (!A->data || !B->data) {
+                free(O.name); for(size_t j=0;j<env_n;++j){free(env[j].name);free(env[j].data);} free(env); free(raw); nq_free(&meta); return NANAA_ERR_FORMAT;
+            }
             O.r = A->r; O.c = B->c; O.count = O.r * O.c;
             O.data = (double*)calloc(O.count, sizeof(double));
             struct NqnxGemm req = {A->data, A->r, A->c, B->data, B->c, O.data, O.count};
@@ -808,8 +853,8 @@ intptr_t nanaa_run_nqnx_file(
 
 /* --- External Transformer Executor --- */
 typedef struct {
-    char* name; size_t rows, cols; int is_b158; double scale;
-    uint8_t* b158_raw; size_t b158_len; double* f64;
+    char* name; size_t rows, cols; int is_b158; int is_t5; double scale;
+    uint8_t* b158_raw; size_t b158_len; uint8_t* t5_raw; size_t t5_len; double* f64;
 } ExtT;
 
 static ExtT* find_ext(ExtT* ts, size_t n, const char* name) {
@@ -821,6 +866,9 @@ static int ext_matvec(const ExtT* w, const double* x, double* out) {
     if (w->is_b158) {
         return (nanaa_ternary_matvec_f64(w->b158_raw, w->b158_len, w->rows, w->cols, w->scale, x, out, w->rows) == NANAA_OK) ? 0 : -1;
     }
+    if (w->is_t5) {
+        return (nanaa_ternary_matvec_t5_f64(w->t5_raw, w->t5_len, w->rows, w->cols, w->scale, x, out, w->rows) == NANAA_OK) ? 0 : -1;
+    }
     for (size_t r=0; r<w->rows; ++r) out[r] = nanaa_dot_f64(w->f64 + r * w->cols, x, w->cols, NANAA_ARCH_AUTO);
     return 0;
 }
@@ -829,7 +877,15 @@ static void ext_rmsnorm(const ExtT* w, const double* x, double* out, size_t n, d
     double ss = 0.0; for (size_t i=0; i<n; ++i) ss += x[i] * x[i];
     double inv = 1.0 / sqrt(ss / (double)n + eps);
     for (size_t i=0; i<n; ++i) {
-        double wi = w->is_b158 ? (((w->b158_raw[i>>2]>>((i&3U)*2U))&3U)==1 ? 1.0 : ((w->b158_raw[i>>2]>>((i&3U)*2U))&3U)==3 ? -1.0 : 0.0) * w->scale : w->f64[i];
+        double wi;
+        if (w->is_b158) {
+            uint8_t code = (w->b158_raw[i>>2] >> ((i&3U)*2U)) & 3U;
+            wi = (code == 1U ? 1.0 : code == 3U ? -1.0 : 0.0) * w->scale;
+        } else if (w->is_t5) {
+            uint8_t packed = w->t5_raw[i / 5];
+            for (size_t d = 0; d < i % 5; ++d) packed = (uint8_t)(packed / 3U);
+            wi = ((double)(packed % 3U) - 1.0) * w->scale;
+        } else wi = w->f64[i];
         out[i] = x[i] * inv * wi;
     }
 }
@@ -886,6 +942,8 @@ intptr_t nanaa_generate_transformer(
         if (!wraw || strcmp(hbuf, nq_get(td, "sha256")->sval) != 0) { free(wraw); return NANAA_ERR_FORMAT; }
         if (strcmp(dt, "b158") == 0) {
             ts[i].is_b158 = 1; ts[i].b158_raw = wraw; ts[i].b158_len = wlen;
+        } else if (strcmp(dt, "t5") == 0) {
+            ts[i].is_t5 = 1; ts[i].t5_raw = wraw; ts[i].t5_len = wlen;
         } else {
             size_t cnt = ts[i].rows * ts[i].cols;
             float* f32 = (float*)malloc(cnt * sizeof(float));
@@ -924,12 +982,18 @@ intptr_t nanaa_generate_transformer(
     for (size_t step = 0; step < prompt_len + new_tokens; ++step) {
         int32_t tok = (step < prompt_len) ? prompt_tokens[step] : out_tokens[step - prompt_len];
         if (tok < 0 || (size_t)tok >= vocab) return NANAA_ERR_FORMAT;
-        if (emb->is_b158) {
+        if (emb->is_b158 || emb->is_t5) {
             size_t base = (size_t)tok * hidden;
             for (size_t i=0; i<hidden; ++i) {
                 size_t idx = base + i;
-                uint8_t code = (emb->b158_raw[idx>>2]>>((idx&3U)*2U))&3U;
-                x[i] = (code==1 ? 1.0 : code==3 ? -1.0 : 0.0) * emb->scale;
+                if (emb->is_b158) {
+                    uint8_t code = (emb->b158_raw[idx>>2]>>((idx&3U)*2U))&3U;
+                    x[i] = (code==1 ? 1.0 : code==3 ? -1.0 : 0.0) * emb->scale;
+                } else {
+                    uint8_t packed = emb->t5_raw[idx / 5];
+                    for (size_t d = 0; d < idx % 5; ++d) packed = (uint8_t)(packed / 3U);
+                    x[i] = ((double)(packed % 3U) - 1.0) * emb->scale;
+                }
             }
         } else memcpy(x, emb->f64 + (size_t)tok * hidden, hidden * sizeof(double));
 
@@ -986,7 +1050,7 @@ intptr_t nanaa_generate_transformer(
         pos++;
     }
 
-    for (size_t i=0; i<tn; ++i) { free(ts[i].name); free(ts[i].b158_raw); free(ts[i].f64); }
+    for (size_t i=0; i<tn; ++i) { free(ts[i].name); free(ts[i].b158_raw); free(ts[i].t5_raw); free(ts[i].f64); }
     free(ts); free(k_cache); free(v_cache); free(x); free(z); free(q); free(k); free(v);
     free(att); free(o_proj); free(g); free(up); free(ffn_in); free(down); free(logits); free(scores); free(inv_freq);
     return NANAA_OK;

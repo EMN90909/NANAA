@@ -22,6 +22,17 @@ int main(void) {
     double out[2] = {0.0, 0.0};
     assert(nanaa_ternary_matvec_f64(packed, sizeof(packed), 2, 5, scale, x, out, 2) == NANAA_OK);
 
+    float tw[6] = {-1.0f, 0.0f, 1.0f, 0.5f, -0.5f, 0.25f};
+    uint8_t t5[2] = {0};
+    double tscale = 0.0;
+    assert(nanaa_t5_storage_bytes(6) == 2);
+    assert(nanaa_quantize_t5(tw, 6, t5, sizeof(t5), &tscale) == NANAA_OK);
+    assert(nanaa_validate_t5(t5, sizeof(t5), 6) == NANAA_OK);
+    float tdeq[6] = {0};
+    assert(nanaa_dequantize_t5(t5, sizeof(t5), 6, tscale, tdeq, 6) == NANAA_OK);
+    double tx[6] = {1, 1, 1, 1, 1, 1};
+    assert(nanaa_ternary_matvec_t5_f64(t5, sizeof(t5), 1, 6, tscale, tx, out, 2) == NANAA_OK);
+
     for (int arch = 1; arch <= 7; ++arch) {
         double d = nanaa_dot_f64(x, x, 5, (nanaa_cpu_arch_t)arch);
         assert(fabs(d - 16.5) < 1e-9);

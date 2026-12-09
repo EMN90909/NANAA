@@ -152,6 +152,111 @@ intptr_t nanaa_dequantize_b158(
     return NANAA_OK;
 }
 
+size_t nanaa_t5_storage_bytes(size_t count) { return count / 5 + (count % 5U != 0U); }
+
+static uint8_t t5_digit(uint8_t packed, unsigned digit) {
+    while (digit--) packed = (uint8_t)(packed / 3U);
+    return (uint8_t)(packed % 3U);
+}
+
+intptr_t nanaa_validate_t5(const uint8_t* packed, size_t src_bytes, size_t count) {
+    if (count > 0 && !packed) return NANAA_ERR_INVALID;
+    size_t need = nanaa_t5_storage_bytes(count);
+    if (src_bytes != need) return NANAA_ERR_INVALID;
+    for (size_t i = 0; i < need; ++i) {
+        if (packed[i] >= 243U) return NANAA_ERR_INVALID;
+        size_t base = i * 5;
+        size_t logical = count > base ? count - base : 0;
+        if (logical > 5) logical = 5;
+        for (unsigned d = (unsigned)logical; d < 5; ++d)
+            if (t5_digit(packed[i], d) != 1U) return NANAA_ERR_INVALID;
+    }
+    return NANAA_OK;
+}
+
+intptr_t nanaa_quantize_t5(
+    const float* src, size_t count, uint8_t* dst_packed,
+    size_t dst_capacity, double* out_scale) {
+    if (!out_scale || (count > 0 && (!src || !dst_packed))) return NANAA_ERR_INVALID;
+    size_t need = nanaa_t5_storage_bytes(count);
+    if (dst_capacity < need) return NANAA_ERR_INVALID;
+    double sum_abs = 0.0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!isfinite(src[i])) return NANAA_ERR_NONFINITE;
+        sum_abs += fabs((double)src[i]);
+    }
+    double gamma = (count > 0 && sum_abs > 0.0) ? sum_abs / (double)count : 1.0;
+    *out_scale = gamma;
+    if (need) memset(dst_packed, 0, need);
+    for (size_t i = 0; i < count; ++i) {
+        long q = lround((double)src[i] / gamma);
+        uint8_t digit = (q >= 1) ? 2U : (q <= -1) ? 0U : 1U;
+        size_t byte = i / 5, shift = i % 5;
+        uint32_t place = 1U;
+        for (size_t d = 0; d < shift; ++d) place *= 3U;
+        dst_packed[byte] = (uint8_t)(dst_packed[byte] + digit * place);
+    }
+    if (count % 5U != 0U) {
+        size_t byte = count / 5U;
+        size_t first_pad = count % 5U;
+        uint32_t place = 1U;
+        for (size_t d = 0; d < first_pad; ++d) place *= 3U;
+        for (size_t d = first_pad; d < 5U; ++d) {
+            dst_packed[byte] = (uint8_t)(dst_packed[byte] + place);
+            place *= 3U;
+        }
+    }
+    return NANAA_OK;
+}
+
+intptr_t nanaa_dequantize_t5(
+    const uint8_t* src_packed, size_t src_bytes, size_t count,
+    double scale, float* dst, size_t dst_capacity) {
+    if (dst_capacity < count || (count > 0 && (!src_packed || !dst))) return NANAA_ERR_INVALID;
+    if (!isfinite(scale) || scale <= 0.0) return NANAA_ERR_INVALID;
+    if (nanaa_validate_t5(src_packed, src_bytes, count) != NANAA_OK) return NANAA_ERR_INVALID;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t d = t5_digit(src_packed[i / 5], (unsigned)(i % 5));
+        dst[i] = (float)(((int)d - 1) * scale);
+    }
+    return NANAA_OK;
+}
+
+intptr_t nanaa_ternary_matvec_t5_f64(
+    const uint8_t* w_packed, size_t w_bytes, size_t rows, size_t cols,
+    double scale, const double* x, double* out, size_t out_capacity) {
+    if (!w_packed || !x || !out || rows == 0 || cols == 0 || out_capacity < rows ||
+        !isfinite(scale) || scale <= 0.0) return NANAA_ERR_INVALID;
+    if (rows > SIZE_MAX / cols) return NANAA_ERR_INVALID;
+    size_t count = rows * cols;
+    if (nanaa_validate_t5(w_packed, w_bytes, count) != NANAA_OK)
+        return NANAA_ERR_INVALID;
+    for (size_t c = 0; c < cols; ++c) if (!isfinite(x[c])) return NANAA_ERR_NONFINITE;
+    for (size_t r = 0; r < rows; ++r) {
+        double acc = 0.0;
+        for (size_t c = 0; c < cols; ++c) {
+            uint8_t d = t5_digit(w_packed[(r * cols + c) / 5], (unsigned)((r * cols + c) % 5));
+            if (d == 2U) acc += x[c];
+            else if (d == 0U) acc -= x[c];
+        }
+        out[r] = acc * scale;
+    }
+    return NANAA_OK;
+}
+
+intptr_t nanaa_ternary_gemm_t5_f64(
+    const uint8_t* w_packed, size_t w_bytes, size_t rows, size_t cols,
+    double scale, const double* x, size_t batch, double* out, size_t out_capacity) {
+    if (!x || !out || batch == 0 || rows > SIZE_MAX / batch || out_capacity < batch * rows) return NANAA_ERR_INVALID;
+    for (size_t b = 0; b < batch; ++b) {
+        intptr_t rc = nanaa_ternary_matvec_t5_f64(
+            w_packed, w_bytes, rows, cols, scale,
+            x + b * cols, out + b * rows, rows);
+        if (rc != NANAA_OK) return rc;
+    }
+    return NANAA_OK;
+}
+
 static nanaa_cpu_arch_t g_active_arch = NANAA_ARCH_AUTO;
 
 void nanaa_set_cpu_arch(nanaa_cpu_arch_t arch) { g_active_arch = arch; }

@@ -48,6 +48,25 @@ static void test_b158_quantize_and_matvec() {
     assert(std::abs(out_b[1] - out[1]) < 1e-6);
 }
 
+static void test_t5_quantize_and_direct_matvec() {
+    std::vector<float> weights = {-2.0f, -0.5f, 0.0f, 0.5f, 2.0f, 1.0f, -1.0f, 0.0f, 0.25f, -0.25f, 1.5f};
+    const size_t bytes = nanaa_t5_storage_bytes(weights.size());
+    assert(bytes == 3);
+    std::vector<uint8_t> packed(bytes, 0);
+    double scale = 0.0;
+    assert(nanaa_quantize_t5(weights.data(), weights.size(), packed.data(), packed.size(), &scale) == NANAA_OK);
+    assert(nanaa_validate_t5(packed.data(), packed.size(), weights.size()) == NANAA_OK);
+    std::vector<float> deq(weights.size());
+    assert(nanaa_dequantize_t5(packed.data(), packed.size(), weights.size(), scale, deq.data(), deq.size()) == NANAA_OK);
+    std::vector<double> x(weights.size(), 1.0), out(1);
+    assert(nanaa_ternary_matvec_t5_f64(packed.data(), packed.size(), 1, weights.size(), scale, x.data(), out.data(), 1) == NANAA_OK);
+    double expected = 0.0;
+    for (float v : deq) expected += v;
+    assert(std::fabs(out[0] - expected) < 1e-9);
+    packed.back() = 243;
+    assert(nanaa_validate_t5(packed.data(), packed.size(), weights.size()) != NANAA_OK);
+}
+
 static void test_nqnx_abi() {
     double a[4] = {1.0, 2.0, 3.0, 4.0};
     double b[4] = {2.0, 0.0, 1.0, 2.0};
@@ -133,6 +152,7 @@ static void test_all_52_kernels() {
 
 int main() {
     test_b158_quantize_and_matvec();
+    test_t5_quantize_and_direct_matvec();
     test_nqnx_abi();
     test_cpu_architectures();
     test_all_52_kernels();

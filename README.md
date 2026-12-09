@@ -6,7 +6,8 @@
 
 ## Core Capabilities
 
-- **BitNet 1.58-bit (`b158`) Compression**: Quantizes `f32`, `f16`, `bf16`, `i8`, and `i4` weights of existing or trained NQNX models to ternary `{-1, 0, +1}` using per-tensor absmean scaling (`mean(|W|)`), packed 4 weights per byte LSB-first (`0b00 = 0`, `0b01 = +1`, `0b11 = -1`, `0b10` rejected).
+- **BitNet 1.58-bit Compression**: Quantizes `f32`, `f16`, `bf16`, `i8`, and `i4` weights to ternary `{-1, 0, +1}` using per-tensor absmean scaling. The default NQNX/external export is canonical **T5** packing: five trits per byte (`3^5 = 243` valid codes, 1.6 bits/weight), with legacy I2/B158 decoding retained.
+- **Packed-weight inference**: T5 models are consumed directly from their packed bytes for external-transformer matvecs and NQNX MatMul nodes; the runtime does not materialize the complete ternary weight set as FP32.
 - **Zero-Multiply Ternary MatVec/GEMM**: Accumulates activations using pure addition/subtraction (`+x` / `-x` / skip) and applies the per-tensor scale once per row.
 - **Noqeri Format Native**:
   - **NQNX G1 (`.nqnx`)**: 64-byte header, FNV-1a-64 payload integrity, NQON/NQONL metadata (`nqnx-model-1` / `nqnx-model-2`), 64-byte aligned weights.
@@ -19,11 +20,13 @@
 
 **NANAA** was built from BitNet and re-engineered on Noqeri's native compute and compiler stack:
 
-- **Leash**: 64-byte aligned bounded arena memory ownership (`LeashArena`).
+- **Leash**: 64-byte aligned bounded arena memory ownership (`LeashArena`) and bounded transient buffers.
 - **NIR**: Validated compute kernel dispatch descriptors (`NirComputeNode`).
 - **Etch**: Compile-time & runtime ISA specialization (`etch_select_arch`).
 - **Swarm**: Bounded multi-threaded parallel-for row and tile execution (`swarm_parallel_for`).
 - **Loom**: Deterministic binary embedding and release linking descriptors.
+- **Core Compute**: Runtime CPU detection and persistent worker-backed format decoders.
+- **NQNX**: Packed tensor metadata remains mmap-friendly; callers can keep model sections file-backed.
 - **Spark**: Noqeri GPU compute kernel descriptors (`gpu/src/spark_kernels.noqeri`) and host bridge (`gpu/src/nanaa_gpu.noqeri`).
 
 ---
@@ -89,13 +92,13 @@ Artifacts produced in `build/`:
 ### CLI Examples
 
 ```sh
-# Compress an existing NQNX model or external transformer directory to BitNet b158
-./build/bin/nanaa compress model.nqnx model_b158.nqnx
-./build/bin/nanaa compress model_dir/ model_b158_dir/
+# Compress an existing NQNX model or external transformer directory to native T5 ternary weights
+./build/bin/nanaa compress model.nqnx model_t5.nqnx
+./build/bin/nanaa compress model_dir/ model_t5_dir/
 
-# Run inference on a b158 NQNX model or generate tokens from a b158 transformer
-./build/bin/nanaa run model_b158.nqnx --input 1.0,2.0,3.0
-./build/bin/nanaa generate model_b158_dir/ --tokens 1,2 --steps 4
+# Run inference on a packed NQNX model or generate tokens from a packed transformer
+./build/bin/nanaa run model_t5.nqnx --input 1.0,2.0,3.0
+./build/bin/nanaa generate model_t5_dir/ --tokens 1,2 --steps 4
 
 # Validate NQONL and NQSV files
 ./build/bin/nanaa parse-nqonl model_b158_dir/model.nqonl
